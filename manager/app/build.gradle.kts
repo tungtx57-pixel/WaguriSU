@@ -175,8 +175,8 @@ private fun kpmDownload(url: String, target: File): File {
 }
 
 val isPrBuild = project.findProperty("IS_PR_BUILD")?.toString()?.toBoolean() ?: false
-val defaultManagerPackageName = if (isPrBuild) "com.sukisu.nova.pr" else "com.sukisu.nova"
-val defaultManagerName = if (isPrBuild) "SukiSU PR" else "SukiSU Nova"
+val defaultManagerPackageName = if (isPrBuild) "tungtx0507.wagurisu.pr" else "tungtx0507.wagurisu"
+val defaultManagerName = if (isPrBuild) "WaguriSU PR" else "WaguriSU"
 val managerPackageName = project.findProperty("KSU_PACKAGE_NAME")?.toString() ?: defaultManagerPackageName
 val managerName = project.findProperty("KSU_NAME")?.toString() ?: defaultManagerName
 

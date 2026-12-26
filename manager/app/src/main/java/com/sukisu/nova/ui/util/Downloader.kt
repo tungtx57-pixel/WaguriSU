@@ -340,7 +340,7 @@ private fun pickReleaseAsset(
         // newer build before the title did), so read the version from the
         // asset names instead of trusting the title.
         val apkPattern = Regex(
-            """^SukiSU_Nova_.+_(\d+)-${Regex.escape(abi)}-release\.apk$"""
+            """^WaguriSU_.+_(\d+)-${Regex.escape(abi)}-release\.apk$"""
         )
         val apk = assets.asSequence()
             .mapNotNull { asset ->
@@ -366,8 +366,8 @@ private fun pickReleaseAsset(
         )
     }
 
-    val archPattern = Regex("""^SukiSU_Nova_v(.+?)_(\d+)-${Regex.escape(abi)}-release\.apk$""")
-    val universalPattern = Regex("""^SukiSU_Nova_v(.+?)_(\d+)-release\.apk$""")
+    val archPattern = Regex("""^WaguriSU_v(.+?)_(\d+)-${Regex.escape(abi)}-release\.apk$""")
+    val universalPattern = Regex("""^WaguriSU_v(.+?)_(\d+)-release\.apk$""")
     // Prefer the device-specific asset, falling back to an actual universal APK only.
     for (pattern in listOf(archPattern, universalPattern)) {
         for (asset in assets) {

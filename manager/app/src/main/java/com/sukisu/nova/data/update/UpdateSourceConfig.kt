@@ -147,14 +147,14 @@ object UpdateSourceDefaults {
     const val DEFAULT_ID = "codeberg"
 
     /**
-     * Where CI publishes. Codeberg serves the same release JSON as GitHub, so
+     * Where CI publishes. GitHub serves the same release JSON shape, so
      * `releases/latest` is the stable channel and `releases/tags/manager-ci` is
      * the rolling one -- no manifest file stands between the build and the app.
      */
     const val CODEBERG_ID = "codeberg"
-    const val CODEBERG_BASE_URL = "https://codeberg.org"
-    const val CODEBERG_OWNER = "zako_nya"
-    const val CODEBERG_REPO = "SukiSU"
+    const val CODEBERG_BASE_URL = "https://github.com"
+    const val CODEBERG_OWNER = "tungtx57-pixel"
+    const val CODEBERG_REPO = "WaguriSU"
 
     const val CI_TAG = "manager-ci"
     const val STABLE_ENDPOINT = "latest"
@@ -167,11 +167,11 @@ object UpdateSourceDefaults {
     /** Upper bound for custom sources; built-in sources are always present. */
     const val MAX_CUSTOM_SOURCES = 10
 
-    /** Default source: the Codeberg release feed CI publishes to. */
+    /** Default source: the GitHub release feed CI publishes to. */
     val DEFAULT = UpdateSourceConfig(
         id = DEFAULT_ID,
         name = "",
-        platform = UpdateSourcePlatform.GITEA_FORGEJO,
+        platform = UpdateSourcePlatform.GITHUB,
         baseUrl = CODEBERG_BASE_URL,
         owner = CODEBERG_OWNER,
         repo = CODEBERG_REPO,

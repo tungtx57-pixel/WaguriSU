@@ -140,7 +140,7 @@ fun KernelFlashScreen(
                         val date = format.format(Date())
                         val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
                         dir.mkdirs()
-                        val file = File(dir, "SukiSU_Nova_kernel_flash_log_${date}.log")
+                        val file = File(dir, "WaguriSU_kernel_flash_log_${date}.log")
                         file.writeText(logContentValue)
                         file.absolutePath
                     }

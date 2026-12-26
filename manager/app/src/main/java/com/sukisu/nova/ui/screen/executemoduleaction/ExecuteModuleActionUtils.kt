@@ -99,7 +99,7 @@ fun ExecuteModuleActionEffect(
 fun saveLog(
     logContent: StringBuilder,
     scope: CoroutineScope,
-    fileNamePrefix: String = "SukiSU_Nova_module_action_log",
+    fileNamePrefix: String = "WaguriSU_module_action_log",
     fallbackText: String = "",
     showMessage: (String) -> Unit
 ): () -> Unit {
