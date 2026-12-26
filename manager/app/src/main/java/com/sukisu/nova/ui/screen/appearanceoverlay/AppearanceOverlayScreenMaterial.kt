@@ -149,8 +149,8 @@ fun AppearanceOverlayScreenMaterial(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
+            contentPadding = paddingValues,
             verticalArrangement = Arrangement.spacedBy(13.dp),
         ) {
             item {

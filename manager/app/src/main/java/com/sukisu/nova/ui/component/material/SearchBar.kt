@@ -85,7 +85,9 @@ import com.sukisu.nova.ui.theme.LocalBackgroundImagePath
 import com.sukisu.nova.ui.theme.LocalBackgroundScrim
 import com.sukisu.nova.ui.theme.LocalDynamicWallpaperActive
 import com.sukisu.nova.ui.theme.LocalDynamicWallpaperFrame
+import com.sukisu.nova.ui.theme.LocalEnableProgressiveBlur
 import com.sukisu.nova.ui.theme.backgroundAwareColor
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 
 @Composable
 fun SearchAppBar(
@@ -211,10 +213,10 @@ fun SearchAppBar(
     }
 
     val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
+    val transparentBar = hasCustomBackground || (LocalEnableProgressiveBlur.current && isRuntimeShaderSupported())
     Surface(
-        color = if (hasCustomBackground) {
-            // The wallpaper is the page background, so the bar keeps no surface of its own and
-            // only the search pill is painted.
+        color = if (transparentBar) {
+            // The wallpaper or progressive blur band sits behind the bar, so keep no surface of its own.
             Color.Transparent
         } else {
             MaterialTheme.colorScheme.surfaceContainer
@@ -225,10 +227,7 @@ fun SearchAppBar(
         ) {
             LargeFlexibleTopAppBar(
                 title = title,
-                colors = expressiveTopAppBarColors(
-                    containerColor = if (hasCustomBackground) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
-                    scrolledContainerColor = if (hasCustomBackground) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
-                ),
+                colors = expressiveTopAppBarColors(),
                 navigationIcon = { if (navigationIcon != null) navigationIcon() },
                 actions = { if (actions != null) actions() },
                 windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),

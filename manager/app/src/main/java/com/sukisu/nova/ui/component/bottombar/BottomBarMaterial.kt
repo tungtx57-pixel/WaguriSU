@@ -72,6 +72,7 @@ import com.sukisu.nova.ui.LocalMainPagerState
 import com.sukisu.nova.ui.theme.backgroundAwareColor
 import com.sukisu.nova.ui.util.CustomTextKey
 import com.sukisu.nova.ui.util.customText
+import com.sukisu.nova.ui.util.rememberBackdropWithAppBackground
 import com.sukisu.nova.ui.util.rememberProgressiveBarBlurModifier
 
 @Composable
@@ -181,6 +182,7 @@ private fun LiquidBottomBarMaterial(
     val bottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         .let { inset -> if (inset != 0.dp) 8.dp + inset else 28.dp }
 
+    val effectiveBackdrop = rememberBackdropWithAppBackground(backdrop) ?: backdrop
     FloatingBottomBar(
         modifier = modifier
             .pointerInput(Unit) {
@@ -189,7 +191,7 @@ private fun LiquidBottomBarMaterial(
             .padding(start = 28.dp, end = 28.dp, bottom = bottomPadding),
         selectedIndex = mainPagerState.selectedPage,
         onSelected = { mainPagerState.animateToPage(it) },
-        backdrop = backdrop,
+        backdrop = effectiveBackdrop,
         tabsCount = items.size,
         isBlurEnabled = true,
         progressiveBlur = progressiveBlur,

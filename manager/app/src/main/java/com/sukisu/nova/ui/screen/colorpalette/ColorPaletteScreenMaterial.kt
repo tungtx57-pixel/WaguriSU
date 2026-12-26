@@ -36,6 +36,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -133,6 +135,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -463,10 +466,16 @@ fun ColorPaletteScreenMaterial(
             )
         }
 
+        val layoutDirection = LocalLayoutDirection.current
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues),
+                .padding(
+                    start = paddingValues.calculateStartPadding(layoutDirection),
+                    end = paddingValues.calculateEndPadding(layoutDirection),
+                    top = if (pinnedHeader) paddingValues.calculateTopPadding() else 0.dp,
+                    bottom = paddingValues.calculateBottomPadding(),
+                ),
         ) {
             if (pinnedHeader) {
                 MaterialCompactPreviewCard(
@@ -492,7 +501,9 @@ fun ColorPaletteScreenMaterial(
                     .weight(1f)
                     .nestedScroll(scrollBehavior.nestedScrollConnection),
                 verticalArrangement = Arrangement.spacedBy(13.dp),
-                contentPadding = PaddingValues(top = 13.dp),
+                contentPadding = PaddingValues(
+                    top = 13.dp + if (pinnedHeader) 0.dp else paddingValues.calculateTopPadding(),
+                ),
             ) {
                 if (!pinnedHeader) {
                     item {

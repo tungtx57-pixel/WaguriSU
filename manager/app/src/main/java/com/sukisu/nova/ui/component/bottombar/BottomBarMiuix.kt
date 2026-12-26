@@ -91,12 +91,13 @@ fun BottomBarMiuix(
         // Floating: the pill with the sliding, scaled indicator.
         val bottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             .let { inset -> if (inset != 0.dp) 8.dp + inset else 28.dp }
+        val fallbackBackdrop = rememberBackdropWithAppBackground(backdrop) ?: backdrop
         FloatingBottomBar(
             modifier = guardedModifier
                 .padding(start = 28.dp, end = 28.dp, bottom = bottomPadding),
             selectedIndex = mainState.selectedPage,
             onSelected = { mainState.animateToPage(it) },
-            backdrop = glassBackdrop ?: backdrop,
+            backdrop = glassBackdrop ?: fallbackBackdrop,
             tabsCount = items.size,
             isBlurEnabled = isRuntimeShaderSupported(),
         ) { activateTab ->

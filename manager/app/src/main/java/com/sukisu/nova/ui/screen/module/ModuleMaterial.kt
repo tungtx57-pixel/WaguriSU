@@ -35,6 +35,8 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -117,6 +119,7 @@ import androidx.compose.ui.layout.FixedScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -529,9 +532,7 @@ fun ModulePagerMaterial(
         }
     ) { innerPadding ->
         PullToRefreshBox(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
+            modifier = Modifier.fillMaxSize(),
             isRefreshing = uiState.isRefreshing,
             onRefresh = {
                 haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
@@ -541,7 +542,9 @@ fun ModulePagerMaterial(
             state = pullToRefreshState,
             indicator = {
                 PullToRefreshDefaults.LoadingIndicator(
-                    modifier = Modifier.align(Alignment.TopCenter),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = innerPadding.calculateTopPadding()),
                     isRefreshing = uiState.isRefreshing,
                     state = pullToRefreshState,
                 )
@@ -551,6 +554,7 @@ fun ModulePagerMaterial(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .padding(innerPadding)
                         .padding(24.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -577,6 +581,7 @@ fun ModulePagerMaterial(
             ) { latestModuleList.value }
             ModuleList(
                 bottomInnerPadding = bottomInnerPadding,
+                innerPadding = innerPadding,
                 modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
                 listState = listState,
                 displayModules = uiState.moduleList,
@@ -632,6 +637,7 @@ fun ModulePagerMaterial(
 @Composable
 private fun ModuleList(
     bottomInnerPadding: Dp,
+    innerPadding: PaddingValues = PaddingValues(),
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
     displayModules: List<Module>,
@@ -645,6 +651,7 @@ private fun ModuleList(
 ) {
     val loadingDialog = rememberLoadingDialog()
     val haptic = LocalHapticFeedback.current
+    val layoutDirection = LocalLayoutDirection.current
     val reorderableState = rememberReorderableLazyListState(listState) { from, to ->
         val fromModule = displayModules.firstOrNull { it.id == from.key }
         val toModule = displayModules.firstOrNull { it.id == to.key }
@@ -657,9 +664,10 @@ private fun ModuleList(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            bottom = 16.dp + bottomInnerPadding + 56.dp + 16.dp
+            start = 16.dp + innerPadding.calculateStartPadding(layoutDirection),
+            end = 16.dp + innerPadding.calculateEndPadding(layoutDirection),
+            top = innerPadding.calculateTopPadding(),
+            bottom = 16.dp + bottomInnerPadding + 56.dp + 16.dp + innerPadding.calculateBottomPadding(),
         ),
     ) {
         if (header != null) {
