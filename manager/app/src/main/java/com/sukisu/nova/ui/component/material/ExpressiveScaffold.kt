@@ -115,9 +115,11 @@ fun expressiveTopAppBarColors(
     containerColor: Color = Color.Unspecified,
     scrolledContainerColor: Color = Color.Unspecified,
 ): TopAppBarColors {
+    val transparentBar = LocalBackgroundImagePath.current.isNotEmpty() ||
+        (LocalEnableProgressiveBlur.current && isRuntimeShaderSupported())
     val resolvedContainerColor = when {
         containerColor != Color.Unspecified -> containerColor
-        LocalBackgroundImagePath.current.isNotEmpty() -> Color.Transparent
+        transparentBar -> Color.Transparent
         else -> MaterialTheme.colorScheme.surfaceContainer
     }
     val resolvedScrolledContainerColor = if (scrolledContainerColor != Color.Unspecified) {

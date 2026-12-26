@@ -117,11 +117,11 @@ fun AppProfileScreenMaterial(
     ) { paddingValues ->
         AppProfileInner(
             modifier = Modifier
-                .padding(paddingValues)
                 .fillMaxHeight()
                 .imePadding()
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                .padding(paddingValues),
             packageName = if (state.isUidGroup) {
                 ""
             } else {

@@ -294,14 +294,18 @@ class MainActivity : ComponentActivity() {
             // is recorded (before the first frame), and because the background is persisted the app
             // restarts in a loop. A dynamic wallpaper is handled through frame snapshots instead
             // (see frameBackdropActive below), not through this capture.
+            val shaderSupported = isRuntimeShaderSupported()
+            val barGlassCaptureNeeded = progressiveBlurActive ||
+                (uiMode == UiMode.Miuix && (uiState.enableBlur || (uiState.enableFloatingBottomBar && shaderSupported))) ||
+                (uiMode == UiMode.Material && uiState.enableFloatingBottomBarBlur && shaderSupported)
             val captureAppBackground = uiState.customBackgroundUri.isNotEmpty() &&
                 !hasDynamicWallpaper &&
-                ((uiMode == UiMode.Miuix && uiState.enableBlur) || progressiveBlurActive)
+                barGlassCaptureNeeded
             // A live dynamic WebView can never enter a backdrop layer (vendor WebViews crash
             // while their surface is recorded), so the renderer exports small frame snapshots.
             // Bars sample those from a record-only layer that paints nothing on screen.
             val frameBackdropActive = hasDynamicWallpaper &&
-                ((uiMode == UiMode.Miuix && uiState.enableBlur) || progressiveBlurActive)
+                barGlassCaptureNeeded
             val dynamicFrame = remember { mutableStateOf<ImageBitmap?>(null) }
             val hasDynamicFrame by remember {
                 derivedStateOf { dynamicFrame.value != null }
@@ -917,8 +921,15 @@ fun MainScreen(
         (enableProgressiveBlur ||
             (isRuntimeShaderSupported() && (uiMode != UiMode.Material || enableFloatingBottomBarBlur)))
 
+    val wallpaperSampleable = LocalAppBackgroundBackdrop.current != null ||
+        LocalDynamicWallpaperFrameBackdrop.current != null
     val backdrop = rememberLayerBackdrop(
-        backgroundColor = if (hasCustomBackground) surfaceColor.copy(alpha = cardAlpha) else surfaceColor,
+        backgroundColor = if (hasCustomBackground) Color.Unspecified else surfaceColor,
+        onDrawUnderlay = if (hasCustomBackground && !wallpaperSampleable) {
+            { drawRect(surfaceColor.copy(alpha = cardAlpha)) }
+        } else {
+            null
+        },
     )
 
     val settledPage = mainPagerState.pagerState.settledPage

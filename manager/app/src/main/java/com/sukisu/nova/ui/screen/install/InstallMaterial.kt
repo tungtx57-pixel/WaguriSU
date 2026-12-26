@@ -116,10 +116,10 @@ internal fun InstallScreenMaterial(
     ) { innerPadding ->
         Column(
             modifier = Modifier
-                .padding(innerPadding)
                 .fillMaxHeight()
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                .padding(innerPadding),
             verticalArrangement = Arrangement.spacedBy(13.dp)
         ) {
             SelectInstallMethod(
