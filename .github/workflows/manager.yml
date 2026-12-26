@@ -1,18 +1,8 @@
 name: Build Manager APK
 
-# Packages the manager APK from ksud binaries that were built earlier.
-#
-# Forgejo ignores `if:` on a job that uses a reusable workflow, so this cannot be
-# a switch inside build-manager.yml: the APK jobs live here instead, and the full
-# pipeline calls this workflow at the end.
 on:
   workflow_call:
     inputs:
-      artifacts_run:
-        description: 'Run id whose /ci/runs/<id> already holds ksud artifacts'
-        required: false
-        default: ''
-        type: string
       keystore:
         description: 'PR keystore (base64); empty for the production key'
         required: false
@@ -28,151 +18,102 @@ on:
         required: false
         default: ''
         type: string
+      pr_build:
+        description: 'Build PR variant (tungtx0507.wagurisu.pr / WaguriSU PR)'
+        required: false
+        default: false
+        type: boolean
       release_build:
         description: 'Mark version metadata as a release build'
         required: false
         default: false
         type: boolean
-      release_upload:
-        description: 'Upload to the releases Telegram thread'
-        required: false
-        default: false
-        type: boolean
   workflow_dispatch:
-    inputs:
-      artifacts_run:
-        description: 'Run id holding the ksud artifacts (empty = this run)'
-        required: false
-        default: ''
-        type: string
 
 jobs:
-
-  # ------------------------------------------------------------
-  # Build the Manager APK
-  # ------------------------------------------------------------
-
-  build-manager:
-
-    runs-on: android
-
-    defaults:
-      run:
-        working-directory: ./manager
-
-    env:
-      GRADLE_USER_HOME: /ci/tools/gradle
-      # Artifacts travel through Codeberg; without a token they stay on /ci only.
-      CODEBERG_TOKEN: ${{ secrets.CODEBERG_TOKEN }}
-      CODEBERG_ARTIFACT_REPO: ${{ vars.CODEBERG_ARTIFACT_REPO || 'zako_nya/SukiSU-CI' }}
-      CODEBERG_ARTIFACT_TOKEN: ${{ secrets.CODEBERG_ARTIFACT_TOKEN || secrets.CODEBERG_TOKEN }}
-      # The KPM tools live in a different repository (SukiSU_KernelPatch_patch)
-      # than the one this job builds. Forgejo's built-in GITHUB_TOKEN is an
-      # Actions task token bound to *this* repository: for any other one the API
-      # answers 404, not 403 (permissions.RepoAccess calls ctx.NotFound when
-      # task.RepoID differs), which surfaced as "HTTP 404 for .../releases".
-      # Never fall back to it here. The release assets are public, so an empty
-      # value is the normal case; set CHECKOUT_TOKEN only if that repository
-      # goes private again.
-      KPM_TOOLS_TOKEN: ${{ secrets.CHECKOUT_TOKEN || vars.CHECKOUT_TOKEN }}
-      # Same knob as build-kpm-lkm.yml: empty falls back to the rolling
-      # kpm-ci release inside downloadKpmTools/bundleKpmModules.
-      KPM_RELEASE_TAG: ${{ vars.KPM_RELEASE_TAG }}
-
+  build-and-repack-manager:
+    runs-on: ubuntu-latest
     steps:
-
       - name: Checkout
-        # The job defaults to ./manager, which does not exist before the clone:
-        # without this, act fails the step with "chdir to cwd ... no such file
-        # or directory" before the script runs.
-        working-directory: ${{ github.workspace }}
-        env:
-          TOKEN: ${{ secrets.CHECKOUT_TOKEN || vars.CHECKOUT_TOKEN || secrets.GITHUB_TOKEN }}
-        run: /ci/tools/bin/ci-checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Provide node and the action sources
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4.0.1
+        with:
+          cmdline-tools-version: 14742923
+          packages: ''
+
+      - name: Install Android SDK 37.2, Build Tools 37, NDK 30, and CMake 3.31.6
         run: |
-          set -eux
-          . "${GITHUB_WORKSPACE}/.github/scripts/ci/common.sh"
-          ci_provide_node
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager \
+            "platforms;android-37.2" \
+            "build-tools;37.0.0" \
+            "ndk;30.0.16248370" \
+            "cmake;3.31.6" >/dev/null
+          echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          echo "${ANDROID_HOME}/build-tools/37.0.0" >> "$GITHUB_PATH"
 
-      - name: Set artifact name
-        id: determine
-        run: echo "title=Manager" >> "$GITHUB_OUTPUT"
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
 
-      # --------------------------------------------------------
-      # Reproduce the original SukiSU randomizer
-      #
-      # This is intentionally executed BEFORE Gradle.
-      # --------------------------------------------------------
+      - name: Download ksud artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: ksud-*
+          path: artifacts
 
-      # --------------------------------------------------------
-      # Signing configuration
-      # --------------------------------------------------------
-
-      - name: Write key
-        if: inputs.keystore == ''
-        run: |
-          if [ ! -z "${{ vars.KEYSTORE || secrets.KEYSTORE }}" ]; then
-            {
-              echo KEYSTORE_PASSWORD='${{ vars.KEYSTORE_PASSWORD || secrets.KEYSTORE_PASSWORD }}'
-              echo KEY_ALIAS='${{ vars.KEY_ALIAS || secrets.KEY_ALIAS }}'
-              echo KEY_PASSWORD='${{ vars.KEY_PASSWORD || secrets.KEY_PASSWORD }}'
-              echo KEYSTORE_FILE='key.jks'
-            } >> gradle.properties
-
-            echo "${{ vars.KEYSTORE || secrets.KEYSTORE }}" | base64 -d > key.jks
-          fi
-
-      - name: Write PR key
-        if: inputs.keystore != ''
+      - name: Configure signing
         env:
           PR_KEYSTORE: ${{ inputs.keystore }}
           PR_KEYSTORE_PASSWORD: ${{ inputs.keystore_password }}
           PR_KEY_PASSWORD: ${{ inputs.key_password }}
+          PROD_KEYSTORE: ${{ secrets.KEYSTORE || vars.KEYSTORE }}
+          PROD_KEY_ALIAS: ${{ secrets.KEY_ALIAS || vars.KEY_ALIAS }}
+          PROD_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || vars.KEYSTORE_PASSWORD }}
+          PROD_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || vars.KEY_PASSWORD }}
         run: |
-          echo "$PR_KEYSTORE" | base64 -d > pr-key.jks
+          set -euo pipefail
+          SIGNING_JKS="${GITHUB_WORKSPACE}/signing.jks"
+          if [ -n "$PR_KEYSTORE" ]; then
+            printf '%s' "$PR_KEYSTORE" | base64 -d > "$SIGNING_JKS"
+            SIGN_ALIAS="pr-key"
+            SIGN_STORE_PASS="$PR_KEYSTORE_PASSWORD"
+            SIGN_KEY_PASS="$PR_KEY_PASSWORD"
+          else
+            test -n "$PROD_KEYSTORE"
+            printf '%s' "$PROD_KEYSTORE" | base64 -d > "$SIGNING_JKS"
+            SIGN_ALIAS="$PROD_KEY_ALIAS"
+            SIGN_STORE_PASS="$PROD_KEYSTORE_PASSWORD"
+            SIGN_KEY_PASS="$PROD_KEY_PASSWORD"
+          fi
 
           {
-            echo KEYSTORE_PASSWORD="$PR_KEYSTORE_PASSWORD"
-            echo KEY_ALIAS='pr-key'
-            echo KEY_PASSWORD="$PR_KEY_PASSWORD"
-            echo KEYSTORE_FILE='pr-key.jks'
-          } >> gradle.properties
+            printf '\n'
+            printf 'KEYSTORE_FILE=%s\n' "$SIGNING_JKS"
+            printf 'KEY_ALIAS=%s\n' "$SIGN_ALIAS"
+            printf 'KEYSTORE_PASSWORD=%s\n' "$SIGN_STORE_PASS"
+            printf 'KEY_PASSWORD=%s\n' "$SIGN_KEY_PASS"
+          } >> manager/gradle.properties
 
-      # --------------------------------------------------------
-      # Java / Gradle / Android SDK
-      # --------------------------------------------------------
+          {
+            echo "SIGN_KEYSTORE_FILE=$SIGNING_JKS"
+            echo "SIGN_KEY_ALIAS=$SIGN_ALIAS"
+            echo "SIGN_KEYSTORE_PASSWORD=$SIGN_STORE_PASS"
+            echo "SIGN_KEY_PASSWORD=$SIGN_KEY_PASS"
+          } >> "$GITHUB_ENV"
 
-      - name: Check toolchain
-        run: |
-          set -eux
-          java -version
-          apksigner --version
-          python3 --version
-
-      - name: Download ksud artifacts
-        id: download_ksud
-        continue-on-error: true
-        env:
-          ARTIFACTS_RUN: ${{ inputs.artifacts_run }}
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -eux
-          . "${GITHUB_WORKSPACE}/.github/scripts/ci/common.sh"
-          ci_download_all_artifacts "${GITHUB_WORKSPACE}/artifacts" "${ARTIFACTS_RUN:-}"
-
-      - name: Download ksud artifacts (Forgejo fallback)
-        if: steps.download_ksud.outcome == 'failure' && inputs.artifacts_run == ''
-        uses: ./.ci-actions/download-artifact
-        with:
-          path: artifacts
-
-      # --------------------------------------------------------
-      # Copy ksud into Manager
-      # --------------------------------------------------------
-
-      - name: Copy ksud to app jniLibs
+      - name: Copy ksud to app jniLibs and randomize identity
+        working-directory: ./manager
         run: |
           set -e
 
@@ -182,10 +123,8 @@ jobs:
 
           ARM64_KSUD=$(find ../artifacts/ksud-aarch64-linux-android \
             -type f -name ksud | head -n 1)
-
           ARM_KSUD=$(find ../artifacts/ksud-armv7-linux-androideabi \
             -type f -name ksud | head -n 1)
-
           X86_64_KSUD=$(find ../artifacts/ksud-x86_64-linux-android \
             -type f -name ksud | head -n 1)
 
@@ -193,14 +132,6 @@ jobs:
           test -n "$ARM_KSUD"
           test -n "$X86_64_KSUD"
 
-          # Randomize the packaged identity on every build so detectors cannot
-          # pin stable anchors: the daemon/JNI library names and the component
-          # class names (Application, ZygotePreload, activities, services).
-          # Only the copies inside the APK change; /data/adb/ksud, the kernel
-          # sucompat path and the module layout stay untouched.
-          # Lowercase letters only: a hex name is itself a fingerprint that
-          # /lib[0-9a-f]+\.so/ matches, while letter names look like ordinary
-          # third-party libraries.
           rand_alpha() {
             openssl rand -base64 48 | tr -dc 'a-z' | cut -c1-"$1"
           }
@@ -213,8 +144,6 @@ jobs:
           DOWNLOAD_CLASS="$(rand_alpha 11)"
           MAGICA_CLASS="$(rand_alpha 11)"
 
-          # Rewrite every identifier reference in one pass: sources, manifest
-          # component names, JNI symbol names and the CMake targets.
           find app/src/main -type f \
             \( -name '*.kt' -o -name '*.java' -o -name '*.xml' \
                -o -name '*.cc' -o -name 'CMakeLists.txt' \) \
@@ -233,7 +162,6 @@ jobs:
               -e "/^[[:space:]]*[*\/]/!s/MagicaService/${MAGICA_CLASS}Service/g" \
               {} +
 
-          # Rename the files that carry the identifier in their names.
           find app/src/main -depth -type f -name 'KernelSUApplication.kt' \
             -execdir mv {} "${APP_CLASS}Application.kt" \;
           find app/src/main -depth -type f -name 'AppZygotePreload.java' \
@@ -253,227 +181,47 @@ jobs:
 
           echo "Packaged identity: $KSUD_LIB, lib$CORE_LIB.so, ${APP_CLASS}Application, ${PRELOAD_CLASS}Preload"
 
-          cp -f "$ARM64_KSUD" \
-            "app/src/main/jniLibs/arm64-v8a/$KSUD_LIB"
-
-          cp -f "$ARM_KSUD" \
-            "app/src/main/jniLibs/armeabi-v7a/$KSUD_LIB"
-
-          cp -f "$X86_64_KSUD" \
-            "app/src/main/jniLibs/x86_64/$KSUD_LIB"
-
-      # --------------------------------------------------------
-      # Build APK
-      # --------------------------------------------------------
+          cp -f "$ARM64_KSUD" "app/src/main/jniLibs/arm64-v8a/$KSUD_LIB"
+          cp -f "$ARM_KSUD" "app/src/main/jniLibs/armeabi-v7a/$KSUD_LIB"
+          cp -f "$X86_64_KSUD" "app/src/main/jniLibs/x86_64/$KSUD_LIB"
 
       - name: Build with Gradle
+        working-directory: ./manager
         env:
-          # downloadKpmTools and bundleKpmModules resolve the newest release
-          # themselves; KPM_TOOLS_TOKEN is unset here because the assets are
-          # public and a token for another repository only breaks the fetch.
-          PR_BUILD_FLAG: ${{ inputs.keystore != '' && '1' || '' }}
+          PR_BUILD_FLAG: ${{ inputs.pr_build && '1' || '' }}
         run: |
           set -eux
-          # Not ./gradlew: the wrapper downloads its distribution from
-          # services.gradle.org, which redirects to github.com. The image ships
-          # the same Gradle release at /opt/gradle.
-          #
-          # No `clean`: every job starts from a fresh checkout, so build/ is empty
-          # anyway and cleaning only threw away what --build-cache could reuse.
-          # The cache lives in GRADLE_USER_HOME (/ci/tools/gradle), which persists.
-          gradle --build-cache -Dorg.gradle.parallel=true \
-            assembleRelease ${PR_BUILD_FLAG:+-PIS_PR_BUILD=true}
+          chmod +x gradlew
+          ./gradlew assembleRelease ${PR_BUILD_FLAG:+-PIS_PR_BUILD=true}
 
-      # --------------------------------------------------------
-      # Upload un-repacked APK
-      # --------------------------------------------------------
-
-      # The job summary links straight at the Codeberg release ci_artifact_put
-      # writes; nothing is copied back to Forgejo.
-      - name: Store the Gradle APK for LAN handoff
+      - name: Place ksud binaries and repack APK
         run: |
-          set -eux
-          . "${GITHUB_WORKSPACE}/.github/scripts/ci/common.sh"
-          ci_artifact_put "${{ steps.determine.outputs.title }}-gradle" "${GITHUB_WORKSPACE}/manager/app/build/outputs/apk/release/"*.apk
+          set -euo pipefail
 
-      # --------------------------------------------------------
-      # Upload mappings
-      # --------------------------------------------------------
-
-      - name: Upload mappings
-        run: |
-          set -eux
-          . "${GITHUB_WORKSPACE}/.github/scripts/ci/common.sh"
-          # A PR build does not always produce a mapping directory.
-          if [ ! -d "${GITHUB_WORKSPACE}/manager/app/build/outputs/mapping/release" ]; then
-            echo "no mapping directory, skipping"
-            exit 0
-          fi
-          ci_artifact_put "${{ steps.determine.outputs.title }}-mappings" \
-            "${GITHUB_WORKSPACE}/manager/app/build/outputs/mapping/release/"
-
-  # ------------------------------------------------------------
-  # Repack the APK
-  # ------------------------------------------------------------
-
-  repack-manager:
-    needs: [build-manager]
-
-    runs-on: android
-
-    env:
-      # Artifacts travel through Codeberg; without a token they stay on /ci only.
-      CODEBERG_TOKEN: ${{ secrets.CODEBERG_TOKEN }}
-      CODEBERG_ARTIFACT_REPO: ${{ vars.CODEBERG_ARTIFACT_REPO || 'zako_nya/SukiSU-CI' }}
-      CODEBERG_ARTIFACT_TOKEN: ${{ secrets.CODEBERG_ARTIFACT_TOKEN || secrets.CODEBERG_TOKEN }}
-
-    steps:
-
-      - name: Checkout
-        env:
-          TOKEN: ${{ secrets.CHECKOUT_TOKEN || vars.CHECKOUT_TOKEN || secrets.GITHUB_TOKEN }}
-        run: /ci/tools/bin/ci-checkout
-
-      - name: Set artifact name
-        id: determine
-        run: echo "title=Manager" >> "$GITHUB_OUTPUT"
-
-      - name: Check toolchain
-        run: |
-          set -eux
-          java -version
-          apksigner --version
-          python3 --version
-
-      - name: Provide node and the action sources
-        run: |
-          set -eux
-          . "${GITHUB_WORKSPACE}/.github/scripts/ci/common.sh"
-          ci_provide_node
-      - name: Download the build artifacts
-        id: download_build
-        continue-on-error: true
-        env:
-          ARTIFACTS_RUN: ${{ inputs.artifacts_run }}
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -eux
-          . "${GITHUB_WORKSPACE}/.github/scripts/ci/common.sh"
-          ci_download_all_artifacts "${GITHUB_WORKSPACE}/artifacts" "${ARTIFACTS_RUN:-}"
-
-      - name: Download the build artifacts (Forgejo fallback)
-        if: steps.download_build.outcome == 'failure' && inputs.artifacts_run == ''
-        uses: ./.ci-actions/download-artifact
-        with:
-          path: artifacts
-
-      - name: Normalise the artifact layout
-        run: |
-          set -eux
-          mv "artifacts/${{ steps.determine.outputs.title }}-gradle" artifacts/manager-gradle
-          ls -la artifacts artifacts/manager-gradle
-
-      # --------------------------------------------------------
-      # Place Manager APK and ksud artifacts
-      # --------------------------------------------------------
-
-      - name: Place manager apk and ksud artifacts
-        id: place_artifacts
-        run: |
-          set -e
-
-          mkdir -p manager/app/build/outputs/apk/release
-
-          APK=$(find artifacts/manager-gradle \
-            -type f -name "*.apk" | head -n 1)
-
+          APK=$(find manager/app/build/outputs/apk/release -type f -name "*.apk" | head -n 1)
           test -n "$APK"
-
-          echo "APK_STEM=$(basename "$APK" .apk)" >> "$GITHUB_OUTPUT"
-
-          cp -f "$APK" \
-            manager/app/build/outputs/apk/release/
+          OUTPUT_NAME=$(basename "$APK" .apk)
+          echo "Repacking APK: $APK (output: $OUTPUT_NAME)"
 
           mkdir -p target/aarch64-linux-android/release
           mkdir -p target/armv7-linux-androideabi/release
           mkdir -p target/x86_64-linux-android/release
           mkdir -p target/riscv64-linux-android/release
 
-          ARM64_KSUD=$(find artifacts/ksud-aarch64-linux-android \
-            -type f -name ksud | head -n 1)
-
-          ARM_KSUD=$(find artifacts/ksud-armv7-linux-androideabi \
-            -type f -name ksud | head -n 1)
-
-          X86_64_KSUD=$(find artifacts/ksud-x86_64-linux-android \
-            -type f -name ksud | head -n 1)
-
-          RISCV64_KSUD=$(find artifacts/ksud-riscv64-linux-android \
-            -type f -name ksud | head -n 1)
+          ARM64_KSUD=$(find artifacts/ksud-aarch64-linux-android -type f -name ksud | head -n 1)
+          ARM_KSUD=$(find artifacts/ksud-armv7-linux-androideabi -type f -name ksud | head -n 1)
+          X86_64_KSUD=$(find artifacts/ksud-x86_64-linux-android -type f -name ksud | head -n 1)
+          RISCV64_KSUD=$(find artifacts/ksud-riscv64-linux-android -type f -name ksud | head -n 1)
 
           test -n "$ARM64_KSUD"
           test -n "$ARM_KSUD"
           test -n "$X86_64_KSUD"
           test -n "$RISCV64_KSUD"
 
-          cp -f "$ARM64_KSUD" \
-            target/aarch64-linux-android/release/ksud
-
-          cp -f "$ARM_KSUD" \
-            target/armv7-linux-androideabi/release/ksud
-
-          cp -f "$X86_64_KSUD" \
-            target/x86_64-linux-android/release/ksud
-
-          cp -f "$RISCV64_KSUD" \
-            target/riscv64-linux-android/release/ksud
-
-      # --------------------------------------------------------
-      # Prepare signing inputs
-      # --------------------------------------------------------
-
-      - name: Prepare signing inputs
-        env:
-          PR_KEYSTORE: ${{ inputs.keystore }}
-          PR_KEYSTORE_PASSWORD: ${{ inputs.keystore_password }}
-          PR_KEY_PASSWORD: ${{ inputs.key_password }}
-
-          PROD_KEYSTORE: ${{ vars.KEYSTORE || secrets.KEYSTORE }}
-          PROD_KEY_ALIAS: ${{ vars.KEY_ALIAS || secrets.KEY_ALIAS }}
-          PROD_KEYSTORE_PASSWORD: ${{ vars.KEYSTORE_PASSWORD || secrets.KEYSTORE_PASSWORD }}
-          PROD_KEY_PASSWORD: ${{ vars.KEY_PASSWORD || secrets.KEY_PASSWORD }}
-        run: |
-          set -eu
-          if [ -n "$PR_KEYSTORE" ]; then
-
-            echo "$PR_KEYSTORE" | base64 -d > pr-key.jks
-
-            echo "SIGN_KEYSTORE_FILE=pr-key.jks" >> "$GITHUB_ENV"
-            echo "SIGN_KEY_ALIAS=pr-key" >> "$GITHUB_ENV"
-            echo "SIGN_KEYSTORE_PASSWORD=$PR_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
-            echo "SIGN_KEY_PASSWORD=$PR_KEY_PASSWORD" >> "$GITHUB_ENV"
-
-          else
-
-            test -n "$PROD_KEYSTORE"
-
-            echo "$PROD_KEYSTORE" | base64 -d > key.jks
-
-            echo "SIGN_KEYSTORE_FILE=key.jks" >> "$GITHUB_ENV"
-            echo "SIGN_KEY_ALIAS=$PROD_KEY_ALIAS" >> "$GITHUB_ENV"
-            echo "SIGN_KEYSTORE_PASSWORD=$PROD_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
-            echo "SIGN_KEY_PASSWORD=$PROD_KEY_PASSWORD" >> "$GITHUB_ENV"
-
-          fi
-
-      # --------------------------------------------------------
-      # Repack and resign
-      # --------------------------------------------------------
-
-      - name: Repack and resign
-        run: |
-          set -eu
-          OUTPUT_NAME="${{ steps.place_artifacts.outputs.APK_STEM }}"
+          cp -f "$ARM64_KSUD" target/aarch64-linux-android/release/ksud
+          cp -f "$ARM_KSUD" target/armv7-linux-androideabi/release/ksud
+          cp -f "$X86_64_KSUD" target/x86_64-linux-android/release/ksud
+          cp -f "$RISCV64_KSUD" target/riscv64-linux-android/release/ksud
 
           python3 repack_apk.py repack \
             -b release \
@@ -489,26 +237,18 @@ jobs:
             --strip \
             --output-name "$OUTPUT_NAME"
 
-      # --------------------------------------------------------
-      # Upload final APK
-      # --------------------------------------------------------
+          ls -lh dist/*.apk
 
-      - name: Upload build artifact
-        run: |
-          set -eux
-          . "${GITHUB_WORKSPACE}/.github/scripts/ci/common.sh"
-          ci_artifact_put "${{ steps.determine.outputs.title }}" \
-            dist/*.apk
+      - name: Upload wagurisu-manager artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wagurisu-manager
+          path: dist/*.apk
+          if-no-files-found: error
 
-      - name: Store the manager APK for local handoff
-        run: |
-          set -eux
-          . "${GITHUB_WORKSPACE}/.github/scripts/ci/common.sh"
-          ci_artifact_put sukisu-manager "${GITHUB_WORKSPACE}/dist/"*.apk
-          python3 -c 'import json,os,sys; d=sys.argv[1]; f=sorted(x for x in os.listdir(d) if x != "manifest.json" and os.path.isfile(os.path.join(d,x))); json.dump({"files": f}, open(os.path.join(d,"manifest.json"),"w"))' "${CI_ARTIFACT_ROOT}/sukisu-manager"
-
-      - name: Write the job summary
-        run: |
-          set -eux
-          . "${GITHUB_WORKSPACE}/.github/scripts/ci/common.sh"
-          ci_summary_artifacts "sukisu-manager"
+      - name: Upload mappings artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wagurisu-manager-mappings
+          path: manager/app/build/outputs/mapping/release/
+          if-no-files-found: ignore

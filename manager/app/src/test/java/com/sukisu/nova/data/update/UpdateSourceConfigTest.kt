@@ -10,17 +10,17 @@ class UpdateSourceConfigTest {
     fun defaultSourceReadsTheCodebergReleaseFeed() {
         val source = UpdateSourceDefaults.DEFAULT
 
-        assertEquals(UpdateSourcePlatform.GITEA_FORGEJO, source.platform)
+        assertEquals(UpdateSourcePlatform.GITHUB, source.platform)
         assertEquals(
-            "https://codeberg.org/api/v1/repos/zako_nya/SukiSU/releases/latest",
+            "https://api.github.com/repos/tungtx57-pixel/WaguriSU/releases/latest",
             source.releasesApiUrl(UpdateSourceDefaults.STABLE_ENDPOINT),
         )
         assertEquals(
-            "https://codeberg.org/api/v1/repos/zako_nya/SukiSU/releases/tags/manager-ci",
+            "https://api.github.com/repos/tungtx57-pixel/WaguriSU/releases/tags/manager-ci",
             source.releasesApiUrl("tags/${UpdateSourceDefaults.CI_TAG}"),
         )
         assertEquals(
-            "https://codeberg.org/zako_nya/SukiSU/releases/download/",
+            "https://github.com/tungtx57-pixel/WaguriSU/releases/download/",
             source.downloadUrlPrefix(),
         )
     }
@@ -28,7 +28,7 @@ class UpdateSourceConfigTest {
     @Test
     fun devTagReadsItsOwnRelease() {
         assertEquals(
-            "https://codeberg.org/api/v1/repos/zako_nya/SukiSU/releases/tags/manager-dev",
+            "https://api.github.com/repos/tungtx57-pixel/WaguriSU/releases/tags/manager-dev",
             UpdateSourceDefaults.DEFAULT.releasesApiUrl("tags/manager-dev"),
         )
     }

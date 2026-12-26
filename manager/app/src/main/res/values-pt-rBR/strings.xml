@@ -1300,7 +1300,7 @@
     <string name="theme_store_source_unnamed">Fonte sem nome</string>
     <string name="theme_store_source_invalid">Endereço inválido</string>
     <string name="app_icon_builtin_section">Ícones integrados</string>
-    <string name="app_icon_builtin_default">SukiSU</string>
+    <string name="app_icon_builtin_default">WaguriSU</string>
     <string name="app_icon_builtin_kernelsu">KernelSU</string>
     <string name="app_icon_builtin_logo">Logo do SukiSU</string>
     <string name="app_icon_import_title">Importar pacote de ícones</string>

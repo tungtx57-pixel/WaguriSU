@@ -93,7 +93,7 @@ class CiManagerUpdater(private val context: Context) {
     private fun saveToDownloads(apk: File, url: String) {
         val name = url.toUri().lastPathSegment
             ?.substringAfterLast('/')?.substringAfterLast('\\')
-            ?.takeIf { it.endsWith(".apk") } ?: "SukiSU_Nova-update.apk"
+            ?.takeIf { it.endsWith(".apk") } ?: "WaguriSU-update.apk"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val resolver = context.contentResolver
             val values = ContentValues().apply {
@@ -296,7 +296,7 @@ class CiManagerUpdater(private val context: Context) {
 
     companion object {
         private const val DEFAULT_RELEASE_ASSET_PREFIX =
-            "https://git.nya.shirkneko.top:20003/shirkneko/SukiSU/releases/download/"
+            "https://github.com/tungtx57-pixel/WaguriSU/releases/download/"
         // Built-in access token for the instance's release downloads (it no
         // longer serves anonymous requests). Read-only scope is enough.
         private const val RELEASE_DOWNLOAD_TOKEN =
