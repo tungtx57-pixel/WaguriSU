@@ -774,11 +774,13 @@ class FileManagerViewModel : ViewModel() {
         val destDir = FileSystemEngine.joinPath(active.currentPath, targetFolderName)
         runBusy(ksuApp.getString(R.string.fm_extract)) {
             val res = withContext(Dispatchers.IO) {
-                val staged = FileSystemEngine.stageToCache(entry.path, useRoot, "fm_archives").getOrThrow()
-                try {
-                    ArchiveEngine.extractArchive(staged, null, destDir, useRoot).getOrThrow()
-                } finally {
-                    staged.delete()
+                runCatching {
+                    val staged = FileSystemEngine.stageToCache(entry.path, useRoot, "fm_archives").getOrThrow()
+                    try {
+                        ArchiveEngine.extractArchive(staged, null, destDir, useRoot).getOrThrow()
+                    } finally {
+                        staged.delete()
+                    }
                 }
             }
             res.onSuccess {
@@ -1419,14 +1421,15 @@ class FileManagerViewModel : ViewModel() {
         val destPath = FileSystemEngine.joinPath(destDir, safeName)
         runBusy(ksuApp.getString(R.string.fm_extract_apps)) {
             val res = withContext(Dispatchers.IO) {
-                if (useRoot) {
-                    val shell = com.sukisu.nova.ui.util.getRootShell(globalMnt = true)
-                    val r = shell.newJob().add("cp -f '${app.apkPath.replace("'", "'\\''")}' '${destPath.replace("'", "'\\''")}'")
-                        .to(ArrayList<String>(), ArrayList<String>()).exec()
-                    check(r.isSuccess) { r.err.joinToString("\n").ifBlank { "cp failed" } }
-                    Result.success(Unit)
-                } else {
-                    runCatching { File(app.apkPath).copyTo(File(destPath), overwrite = true) }.map { }
+                runCatching {
+                    if (useRoot) {
+                        val shell = com.sukisu.nova.ui.util.getRootShell(globalMnt = true)
+                        val r = shell.newJob().add("cp -f '${app.apkPath.replace("'", "'\\''")}' '${destPath.replace("'", "'\\''")}'")
+                            .to(ArrayList<String>(), ArrayList<String>()).exec()
+                        check(r.isSuccess) { r.err.joinToString("\n").ifBlank { "cp failed" } }
+                    } else {
+                        File(app.apkPath).copyTo(File(destPath), overwrite = true)
+                    }
                 }
             }
             res.onSuccess {
