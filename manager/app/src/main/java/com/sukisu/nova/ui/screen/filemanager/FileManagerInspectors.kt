@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.InstallMobile
 import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
@@ -54,11 +55,16 @@ import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -290,6 +296,9 @@ internal fun FileManagerDialogsHost(
     onExtractHere: (FileEntry) -> Unit,
     onFlashModule: (FileEntry) -> Unit,
     onRunInTerminal: (FileEntry) -> Unit,
+    onOpenScriptAction: (FileEntry) -> Unit,
+    onUpdateScriptPrefs: (ScriptEnvMode?, Boolean?, RcRunMode?, Boolean) -> Unit,
+    onExecuteScript: (FileEntry, ScriptEnvMode, Boolean, RcRunMode) -> Unit,
     onCopyEntry: (FileEntry) -> Unit,
     onMoveEntry: (FileEntry) -> Unit,
     onOpenRename: (FileEntry) -> Unit,
@@ -314,13 +323,36 @@ internal fun FileManagerDialogsHost(
     onInstallApk: (String) -> Unit,
     onInspectArchiveBrowse: (String) -> Unit,
 ) {
+    val checkColors = CheckboxDefaults.colors(
+        checkedColor = theme.accentColor,
+        uncheckedColor = theme.onSurfaceVariant,
+        checkmarkColor = if (theme.isDark) Color(0xFF0C0C0E) else Color.White,
+    )
+    val accentBtnColors = ButtonDefaults.textButtonColors(
+        contentColor = theme.accentColor,
+        disabledContentColor = theme.accentColor.copy(alpha = 0.4f),
+    )
+
     when (val dlg = state.activeDialog) {
         null -> Unit
+
+        is FileManagerDialog.ScriptAction -> FmScriptActionDialog(
+            dlg = dlg,
+            theme = theme,
+            onDismiss = onDismiss,
+            onUpdatePrefs = onUpdateScriptPrefs,
+            onEdit = onOpenText,
+            onExecute = onExecuteScript,
+        )
 
         is FileManagerDialog.ItemMenu -> {
             val e = dlg.entry
             val inArchive = state.activePaneState.archive != null
-            AlertDialog(
+            val isRunnable = !e.isDirectory && (
+                FileSystemEngine.isScriptFile(e.name) || e.permissions.contains('x')
+                )
+            FmAlertDialog(
+                theme = theme,
                 onDismissRequest = onDismiss,
                 title = { Text(e.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                 text = {
@@ -338,16 +370,19 @@ internal fun FileManagerDialogsHost(
                             DialogActionRow(Icons.Rounded.Edit, stringResource(R.string.fm_rename), theme.onSurface) { onOpenRename(e) }
                             DialogActionRow(Icons.Rounded.Tune, stringResource(R.string.fm_permissions), theme.onSurface) { onOpenPermissions(listOf(e)) }
                             if (!e.isDirectory) {
+                                if (isRunnable) {
+                                    DialogActionRow(Icons.Rounded.PlayArrow, stringResource(R.string.fm_script_execute), theme.rootColor) {
+                                        onOpenScriptAction(e)
+                                    }
+                                    DialogActionRow(Icons.Rounded.Terminal, stringResource(R.string.fm_run_script), theme.rootColor) {
+                                        onDismiss(); onRunInTerminal(e)
+                                    }
+                                }
                                 DialogActionRow(Icons.Rounded.Code, stringResource(R.string.fm_open_text), theme.onSurface) { onOpenText(e) }
                                 DialogActionRow(Icons.Rounded.Tag, stringResource(R.string.fm_open_hex), theme.onSurface) { onOpenHex(e) }
                                 if (ArchiveEngine.isSupportedArchive(e.name)) {
                                     DialogActionRow(Icons.Rounded.Extension, stringResource(R.string.fm_open_archive), theme.onSurface) { onOpenArchive(e) }
                                     DialogActionRow(Icons.Rounded.Restore, stringResource(R.string.fm_extract_here), theme.onSurface) { onExtractHere(e) }
-                                }
-                                if (e.name.endsWith(".sh", ignoreCase = true)) {
-                                    DialogActionRow(Icons.Rounded.Terminal, stringResource(R.string.fm_run_script), theme.rootColor) {
-                                        onDismiss(); onRunInTerminal(e)
-                                    }
                                 }
                                 DialogActionRow(Icons.Rounded.OpenInNew, stringResource(R.string.fm_open_system), theme.onSurface) { onOpenSystem(e) }
                                 DialogActionRow(Icons.Rounded.Share, stringResource(R.string.fm_share), theme.onSurface) { onShare(e) }
@@ -364,14 +399,15 @@ internal fun FileManagerDialogsHost(
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+                    FmDialogTextButton(stringResource(R.string.close), theme.accentColor, onClick = onDismiss)
                 },
             )
         }
 
         is FileManagerDialog.OpenAs -> {
             val e = dlg.entry
-            AlertDialog(
+            FmAlertDialog(
+                theme = theme,
                 onDismissRequest = onDismiss,
                 title = { Text(stringResource(R.string.fm_open_as)) },
                 text = {
@@ -379,6 +415,11 @@ internal fun FileManagerDialogsHost(
                         if (dlg.isKsuModuleZip) {
                             DialogActionRow(Icons.Rounded.Extension, stringResource(R.string.fm_flash_module), theme.rootColor) {
                                 onFlashModule(e)
+                            }
+                        }
+                        if (!e.isDirectory) {
+                            DialogActionRow(Icons.Rounded.PlayArrow, stringResource(R.string.fm_script_execute), theme.rootColor) {
+                                onOpenScriptAction(e)
                             }
                         }
                         DialogActionRow(Icons.Rounded.Code, stringResource(R.string.fm_open_text), theme.accentColor) { onOpenText(e) }
@@ -393,22 +434,27 @@ internal fun FileManagerDialogsHost(
                         DialogActionRow(Icons.Rounded.Info, stringResource(R.string.fm_properties), theme.onSurface) { onOpenProperties(e) }
                     }
                 },
-                confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+                confirmButton = {
+                    FmDialogTextButton(stringResource(R.string.cancel), theme.accentColor, onClick = onDismiss)
+                },
             )
         }
 
         is FileManagerDialog.Rename -> {
             var name by remember(dlg.entry.path) { mutableStateOf(dlg.entry.name) }
-            AlertDialog(
+            FmAlertDialog(
+                theme = theme,
                 onDismissRequest = onDismiss,
                 title = { Text(stringResource(R.string.fm_rename)) },
                 text = { FmTextInput(name, stringResource(R.string.fm_item_name_hint), theme) { name = it } },
                 confirmButton = {
-                    TextButton(enabled = name.isNotBlank(), onClick = { onConfirmRename(dlg.entry, name) }) {
-                        Text(stringResource(android.R.string.ok))
+                    FmDialogTextButton(stringResource(android.R.string.ok), theme.accentColor, enabled = name.isNotBlank()) {
+                        onConfirmRename(dlg.entry, name)
                     }
                 },
-                dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+                dismissButton = {
+                    FmDialogTextButton(stringResource(R.string.cancel), theme.accentColor, onClick = onDismiss)
+                },
             )
         }
 
@@ -418,7 +464,8 @@ internal fun FileManagerDialogsHost(
             var find by remember { mutableStateOf("") }
             var replace by remember { mutableStateOf("") }
             var addNumber by remember { mutableStateOf(true) }
-            AlertDialog(
+            FmAlertDialog(
+                theme = theme,
                 onDismissRequest = onDismiss,
                 title = { Text(stringResource(R.string.fm_batch_rename)) },
                 text = {
@@ -431,10 +478,10 @@ internal fun FileManagerDialogsHost(
                         FmTextInput(find, stringResource(R.string.fm_batch_find), theme) { find = it }
                         FmTextInput(replace, stringResource(R.string.fm_batch_replace), theme) { replace = it }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = addNumber, onCheckedChange = { addNumber = it })
-                            Text(stringResource(R.string.fm_batch_number), fontSize = 13.sp)
+                            Checkbox(checked = addNumber, onCheckedChange = { addNumber = it }, colors = checkColors)
+                            Text(stringResource(R.string.fm_batch_number), fontSize = 13.sp, color = theme.onSurface)
                         }
-                        Text(stringResource(R.string.fm_batch_preview), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        Text(stringResource(R.string.fm_batch_preview), fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = theme.onSurface)
                         dlg.entries.take(5).forEachIndexed { i, e ->
                             val next = FileManagerViewModel.computeBatchRename(e.name, i + 1, prefix, suffix, find, replace, addNumber)
                             Text("${e.name} → $next", fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = theme.accentColor)
@@ -442,11 +489,13 @@ internal fun FileManagerDialogsHost(
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = { onConfirmBatchRename(dlg.entries, prefix, suffix, find, replace, addNumber) }) {
-                        Text(stringResource(android.R.string.ok))
+                    FmDialogTextButton(stringResource(android.R.string.ok), theme.accentColor) {
+                        onConfirmBatchRename(dlg.entries, prefix, suffix, find, replace, addNumber)
                     }
                 },
-                dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+                dismissButton = {
+                    FmDialogTextButton(stringResource(R.string.cancel), theme.accentColor, onClick = onDismiss)
+                },
             )
         }
 
@@ -458,7 +507,8 @@ internal fun FileManagerDialogsHost(
                 NewItemKind.FILE -> R.string.fm_new_file
                 NewItemKind.SYMLINK -> R.string.fm_new_symlink
             }
-            AlertDialog(
+            FmAlertDialog(
+                theme = theme,
                 onDismissRequest = onDismiss,
                 title = { Text(stringResource(titleRes)) },
                 text = {
@@ -470,28 +520,34 @@ internal fun FileManagerDialogsHost(
                     }
                 },
                 confirmButton = {
-                    TextButton(
+                    FmDialogTextButton(
+                        label = stringResource(android.R.string.ok),
+                        color = theme.accentColor,
                         enabled = name.isNotBlank() && (dlg.kind != NewItemKind.SYMLINK || target.isNotBlank()),
-                        onClick = { onConfirmNewItem(dlg.kind, name, target) },
                     ) {
-                        Text(stringResource(android.R.string.ok))
+                        onConfirmNewItem(dlg.kind, name, target)
                     }
                 },
-                dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+                dismissButton = {
+                    FmDialogTextButton(stringResource(R.string.cancel), theme.accentColor, onClick = onDismiss)
+                },
             )
         }
 
         is FileManagerDialog.DeleteConfirm -> {
-            AlertDialog(
+            FmAlertDialog(
+                theme = theme,
                 onDismissRequest = onDismiss,
                 title = { Text(stringResource(R.string.fm_confirm_delete_title)) },
-                text = { Text(stringResource(R.string.fm_confirm_delete_msg, dlg.entries.size)) },
+                text = { Text(stringResource(R.string.fm_confirm_delete_msg, dlg.entries.size), color = theme.onSurface) },
                 confirmButton = {
-                    TextButton(onClick = { onConfirmDelete(dlg.entries) }) {
-                        Text(stringResource(R.string.fm_delete), color = theme.errorColor)
+                    FmDialogTextButton(stringResource(R.string.fm_delete), theme.errorColor) {
+                        onConfirmDelete(dlg.entries)
                     }
                 },
-                dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+                dismissButton = {
+                    FmDialogTextButton(stringResource(R.string.cancel), theme.accentColor, onClick = onDismiss)
+                },
             )
         }
 
@@ -505,7 +561,8 @@ internal fun FileManagerDialogsHost(
             var recursive by remember { mutableStateOf(false) }
 
             val octalStr = String.format(Locale.ROOT, "%04o", bits and 0x0FFF)
-            AlertDialog(
+            FmAlertDialog(
+                theme = theme,
                 onDismissRequest = onDismiss,
                 title = { Text(stringResource(R.string.fm_permissions)) },
                 text = {
@@ -520,11 +577,11 @@ internal fun FileManagerDialogsHost(
                             color = theme.accentColor,
                         )
                         PermRow(stringResource(R.string.fm_perm_owner), bits, 0b100_000_000, 0b010_000_000, 0b001_000_000,
-                            listOf(R.string.fm_perm_read, R.string.fm_perm_write, R.string.fm_perm_exec)) { bits = it }
+                            listOf(R.string.fm_perm_read, R.string.fm_perm_write, R.string.fm_perm_exec), theme) { bits = it }
                         PermRow(stringResource(R.string.fm_perm_group), bits, 0b000_100_000, 0b000_010_000, 0b000_001_000,
-                            listOf(R.string.fm_perm_read, R.string.fm_perm_write, R.string.fm_perm_exec)) { bits = it }
+                            listOf(R.string.fm_perm_read, R.string.fm_perm_write, R.string.fm_perm_exec), theme) { bits = it }
                         PermRow(stringResource(R.string.fm_perm_others), bits, 0b000_000_100, 0b000_000_010, 0b000_000_001,
-                            listOf(R.string.fm_perm_read, R.string.fm_perm_write, R.string.fm_perm_exec)) { bits = it }
+                            listOf(R.string.fm_perm_read, R.string.fm_perm_write, R.string.fm_perm_exec), theme) { bits = it }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -547,18 +604,20 @@ internal fun FileManagerDialogsHost(
                         }
                         if (dlg.entries.any { it.isDirectory }) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(checked = recursive, onCheckedChange = { recursive = it })
-                                Text(stringResource(R.string.fm_perm_recursive), fontSize = 13.sp)
+                                Checkbox(checked = recursive, onCheckedChange = { recursive = it }, colors = checkColors)
+                                Text(stringResource(R.string.fm_perm_recursive), fontSize = 13.sp, color = theme.onSurface)
                             }
                         }
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = { onApplyPermissions(dlg.entries, octalStr, owner, group, selinux, recursive) }) {
-                        Text(stringResource(android.R.string.ok))
+                    FmDialogTextButton(stringResource(android.R.string.ok), theme.accentColor) {
+                        onApplyPermissions(dlg.entries, octalStr, owner, group, selinux, recursive)
                     }
                 },
-                dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+                dismissButton = {
+                    FmDialogTextButton(stringResource(R.string.cancel), theme.accentColor, onClick = onDismiss)
+                },
             )
         }
 
@@ -575,7 +634,8 @@ internal fun FileManagerDialogsHost(
                 normalizedVerify == info.crc32 -> "CRC32"
                 else -> ""
             }
-            AlertDialog(
+            FmAlertDialog(
+                theme = theme,
                 onDismissRequest = onDismiss,
                 title = { Text(stringResource(R.string.fm_properties)) },
                 text = {
@@ -583,35 +643,36 @@ internal fun FileManagerDialogsHost(
                         modifier = Modifier.verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        PropLine(stringResource(R.string.fm_prop_path), e.path, onCopyPath)
-                        PropLine(stringResource(R.string.fm_prop_type), if (e.isDirectory) "Directory" else if (e.isSymlink) "Symlink" else "File", onCopyPath)
+                        PropLine(stringResource(R.string.fm_prop_path), e.path, theme, onCopyPath)
+                        PropLine(stringResource(R.string.fm_prop_type), if (e.isDirectory) "Directory" else if (e.isSymlink) "Symlink" else "File", theme, onCopyPath)
                         PropLine(
                             stringResource(R.string.fm_prop_size),
                             info.folderSummary ?: "${FileSystemEngine.formatFileSize(e.size)} (${e.size} B)",
+                            theme,
                             onCopyPath,
                         )
-                        PropLine(stringResource(R.string.fm_prop_modified), FileSystemEngine.formatTimestamp(e.lastModified), onCopyPath)
-                        PropLine(stringResource(R.string.fm_prop_perms), "${e.permissions} (${e.octalMode})", onCopyPath)
-                        PropLine(stringResource(R.string.fm_prop_owner), "${e.uid}:${e.gid}", onCopyPath)
-                        e.symlinkTarget?.let { PropLine(stringResource(R.string.fm_prop_symlink), it, onCopyPath) }
+                        PropLine(stringResource(R.string.fm_prop_modified), FileSystemEngine.formatTimestamp(e.lastModified), theme, onCopyPath)
+                        PropLine(stringResource(R.string.fm_prop_perms), "${e.permissions} (${e.octalMode})", theme, onCopyPath)
+                        PropLine(stringResource(R.string.fm_prop_owner), "${e.uid}:${e.gid}", theme, onCopyPath)
+                        e.symlinkTarget?.let { PropLine(stringResource(R.string.fm_prop_symlink), it, theme, onCopyPath) }
                         if (info.selinuxContext.isNotEmpty()) {
-                            PropLine(stringResource(R.string.fm_prop_selinux), info.selinuxContext, onCopyPath)
+                            PropLine(stringResource(R.string.fm_prop_selinux), info.selinuxContext, theme, onCopyPath)
                         }
                         if (!e.isDirectory && !e.isArchiveEntry) {
                             if (info.md5 == null && !info.isCalculatingHashes) {
-                                TextButton(onClick = { onCalculateHashes(e) }) {
+                                TextButton(onClick = { onCalculateHashes(e) }, colors = accentBtnColors) {
                                     Text(stringResource(R.string.fm_calc_hashes))
                                 }
                             } else if (info.isCalculatingHashes) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                                    Text(stringResource(R.string.fm_calculating), fontSize = 12.sp)
+                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = theme.accentColor)
+                                    Text(stringResource(R.string.fm_calculating), fontSize = 12.sp, color = theme.onSurfaceVariant)
                                 }
                             } else {
-                                PropLine("MD5", info.md5.orEmpty(), onCopyPath)
-                                PropLine("SHA-1", info.sha1.orEmpty(), onCopyPath)
-                                PropLine("SHA-256", info.sha256.orEmpty(), onCopyPath)
-                                PropLine("CRC32", info.crc32.orEmpty(), onCopyPath)
+                                PropLine("MD5", info.md5.orEmpty(), theme, onCopyPath)
+                                PropLine("SHA-1", info.sha1.orEmpty(), theme, onCopyPath)
+                                PropLine("SHA-256", info.sha256.orEmpty(), theme, onCopyPath)
+                                PropLine("CRC32", info.crc32.orEmpty(), theme, onCopyPath)
                                 FmTextInput(verifyHash, stringResource(R.string.fm_verify_hash_hint), theme) { verifyHash = it }
                                 if (matchedAlgo != null) {
                                     Text(
@@ -629,14 +690,17 @@ internal fun FileManagerDialogsHost(
                         }
                     }
                 },
-                confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+                confirmButton = {
+                    FmDialogTextButton(stringResource(R.string.close), theme.accentColor, onClick = onDismiss)
+                },
             )
         }
 
         is FileManagerDialog.Compress -> {
             var name by remember(dlg.defaultName) { mutableStateOf(dlg.defaultName) }
             var format by remember { mutableStateOf(CompressFormat.ZIP) }
-            AlertDialog(
+            FmAlertDialog(
+                theme = theme,
                 onDismissRequest = onDismiss,
                 title = { Text(stringResource(R.string.fm_compress)) },
                 text = {
@@ -650,17 +714,20 @@ internal fun FileManagerDialogsHost(
                     }
                 },
                 confirmButton = {
-                    TextButton(enabled = name.isNotBlank(), onClick = { onConfirmCompress(dlg.entries, name, format) }) {
-                        Text(stringResource(android.R.string.ok))
+                    FmDialogTextButton(stringResource(android.R.string.ok), theme.accentColor, enabled = name.isNotBlank()) {
+                        onConfirmCompress(dlg.entries, name, format)
                     }
                 },
-                dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+                dismissButton = {
+                    FmDialogTextButton(stringResource(R.string.cancel), theme.accentColor, onClick = onDismiss)
+                },
             )
         }
 
         is FileManagerDialog.SortOptions -> {
             val active = state.activePaneState
-            AlertDialog(
+            FmAlertDialog(
+                theme = theme,
                 onDismissRequest = onDismiss,
                 title = { Text(stringResource(R.string.fm_sort)) },
                 text = {
@@ -691,7 +758,9 @@ internal fun FileManagerDialogsHost(
                         }
                     }
                 },
-                confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+                confirmButton = {
+                    FmDialogTextButton(stringResource(R.string.close), theme.accentColor, onClick = onDismiss)
+                },
             )
         }
 
@@ -699,7 +768,8 @@ internal fun FileManagerDialogsHost(
             var nameQuery by remember { mutableStateOf("") }
             var contentQuery by remember { mutableStateOf("") }
             var useRegex by remember { mutableStateOf(false) }
-            AlertDialog(
+            FmAlertDialog(
+                theme = theme,
                 onDismissRequest = onDismiss,
                 title = { Text(stringResource(R.string.fm_search_title)) },
                 text = {
@@ -711,16 +781,17 @@ internal fun FileManagerDialogsHost(
                             TextButton(
                                 enabled = !dlg.isRunning && (nameQuery.isNotBlank() || contentQuery.isNotBlank()),
                                 onClick = { onSearch(nameQuery, contentQuery, useRegex) },
+                                colors = accentBtnColors,
                             ) {
                                 Text(stringResource(R.string.fm_search_title))
                             }
                         }
                         when {
                             dlg.isRunning -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                                Text(stringResource(R.string.fm_search_running), fontSize = 12.sp)
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = theme.accentColor)
+                                Text(stringResource(R.string.fm_search_running), fontSize = 12.sp, color = theme.onSurfaceVariant)
                             }
-                            dlg.hasSearched && dlg.results.isEmpty() -> Text(stringResource(R.string.fm_search_no_results), fontSize = 12.sp)
+                            dlg.hasSearched && dlg.results.isEmpty() -> Text(stringResource(R.string.fm_search_no_results), fontSize = 12.sp, color = theme.onSurfaceVariant)
                             dlg.results.isNotEmpty() -> {
                                 Text(stringResource(R.string.fm_search_results_count, dlg.results.size), fontSize = 11.5.sp, color = theme.accentColor)
                                 LazyColumn(modifier = Modifier.heightIn(max = 260.dp)) {
@@ -731,7 +802,7 @@ internal fun FileManagerDialogsHost(
                                                 .clickable { onJumpPath(if (r.isDirectory) r.path else r.parentDir) }
                                                 .padding(vertical = 6.dp),
                                         ) {
-                                            Text(r.name, fontWeight = FontWeight.Medium, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(r.name, fontWeight = FontWeight.Medium, fontSize = 12.5.sp, color = theme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             Text(r.path, fontFamily = FontFamily.Monospace, fontSize = 10.sp, color = theme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             r.matchSnippet?.let {
                                                 Text(it, fontFamily = FontFamily.Monospace, fontSize = 10.sp, color = theme.accentColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -743,17 +814,20 @@ internal fun FileManagerDialogsHost(
                         }
                     }
                 },
-                confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+                confirmButton = {
+                    FmDialogTextButton(stringResource(R.string.close), theme.accentColor, onClick = onDismiss)
+                },
             )
         }
 
         is FileManagerDialog.Bookmarks -> {
-            AlertDialog(
+            FmAlertDialog(
+                theme = theme,
                 onDismissRequest = onDismiss,
                 title = { Text(stringResource(R.string.fm_bookmarks)) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(onClick = onAddBookmark) {
+                        TextButton(onClick = onAddBookmark, colors = accentBtnColors) {
                             Icon(Icons.Rounded.Star, contentDescription = null, modifier = Modifier.size(16.dp))
                             Text("  ${stringResource(R.string.fm_add_bookmark)}")
                         }
@@ -774,7 +848,7 @@ internal fun FileManagerDialogsHost(
                                         modifier = Modifier.size(18.dp),
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(bm.label, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                        Text(bm.label, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = theme.onSurface)
                                         Text(bm.path, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, color = theme.onSurfaceVariant)
                                     }
                                     if (bm.isCustom) {
@@ -792,7 +866,9 @@ internal fun FileManagerDialogsHost(
                         }
                     }
                 },
-                confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+                confirmButton = {
+                    FmDialogTextButton(stringResource(R.string.close), theme.accentColor, onClick = onDismiss)
+                },
             )
         }
 
@@ -803,19 +879,20 @@ internal fun FileManagerDialogsHost(
                 if (q.isEmpty()) dlg.apps
                 else dlg.apps.filter { it.appName.contains(q, true) || it.packageName.contains(q, true) }
             }
-            AlertDialog(
+            FmAlertDialog(
+                theme = theme,
                 onDismissRequest = onDismiss,
                 title = { Text(stringResource(R.string.fm_extract_apps)) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         FmTextInput(query, stringResource(R.string.fm_extract_apps_hint), theme) { query = it }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = dlg.includeSystem, onCheckedChange = onToggleAppSystem)
-                            Text(stringResource(R.string.fm_show_system_apps), fontSize = 12.5.sp)
+                            Checkbox(checked = dlg.includeSystem, onCheckedChange = onToggleAppSystem, colors = checkColors)
+                            Text(stringResource(R.string.fm_show_system_apps), fontSize = 12.5.sp, color = theme.onSurface)
                         }
                         if (dlg.isLoading) {
                             Box(modifier = Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = theme.accentColor)
                             }
                         } else {
                             LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
@@ -829,7 +906,7 @@ internal fun FileManagerDialogsHost(
                                     ) {
                                         Icon(Icons.Rounded.Android, null, tint = Color(0xFF3FB950), modifier = Modifier.size(20.dp))
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text(app.appName, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(app.appName, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = theme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             Text(
                                                 "${app.packageName} · ${FileSystemEngine.formatFileSize(app.apkSize)}",
                                                 fontSize = 10.sp,
@@ -839,7 +916,7 @@ internal fun FileManagerDialogsHost(
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                         }
-                                        TextButton(onClick = { onExtractApp(app) }) {
+                                        TextButton(onClick = { onExtractApp(app) }, colors = accentBtnColors) {
                                             Text(stringResource(R.string.fm_extract_app_btn), fontSize = 11.5.sp)
                                         }
                                     }
@@ -848,45 +925,50 @@ internal fun FileManagerDialogsHost(
                         }
                     }
                 },
-                confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+                confirmButton = {
+                    FmDialogTextButton(stringResource(R.string.close), theme.accentColor, onClick = onDismiss)
+                },
             )
         }
 
         is FileManagerDialog.ApkInspector -> {
             val info = dlg.info
-            AlertDialog(
+            FmAlertDialog(
+                theme = theme,
                 onDismissRequest = onDismiss,
                 title = { Text(info?.appName ?: stringResource(R.string.fm_apk_info)) },
                 text = {
                     when {
                         dlg.isLoading -> Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                            CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp, color = theme.accentColor)
                         }
                         dlg.error != null || info == null -> Text(dlg.error ?: "Failed to parse APK", color = theme.errorColor)
                         else -> Column(
                             modifier = Modifier.verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
-                            PropLine(stringResource(R.string.fm_apk_package), info.packageName, onCopyPath)
-                            PropLine(stringResource(R.string.fm_apk_version), "${info.versionName} (${info.versionCode})", onCopyPath)
-                            PropLine(stringResource(R.string.fm_apk_sdk), "${info.minSdk} / ${info.targetSdk}", onCopyPath)
-                            PropLine(stringResource(R.string.fm_prop_size), FileSystemEngine.formatFileSize(info.fileSize), onCopyPath)
-                            PropLine(stringResource(R.string.fm_apk_abis), info.abis.joinToString(", ").ifBlank { "universal" }, onCopyPath)
-                            PropLine(stringResource(R.string.fm_apk_dex_count), info.dexCount.toString(), onCopyPath)
+                            PropLine(stringResource(R.string.fm_apk_package), info.packageName, theme, onCopyPath)
+                            PropLine(stringResource(R.string.fm_apk_version), "${info.versionName} (${info.versionCode})", theme, onCopyPath)
+                            PropLine(stringResource(R.string.fm_apk_sdk), "${info.minSdk} / ${info.targetSdk}", theme, onCopyPath)
+                            PropLine(stringResource(R.string.fm_prop_size), FileSystemEngine.formatFileSize(info.fileSize), theme, onCopyPath)
+                            PropLine(stringResource(R.string.fm_apk_abis), info.abis.joinToString(", ").ifBlank { "universal" }, theme, onCopyPath)
+                            PropLine(stringResource(R.string.fm_apk_dex_count), info.dexCount.toString(), theme, onCopyPath)
                             PropLine(
                                 stringResource(R.string.fm_apk_components),
                                 "A:${info.activityCount} S:${info.serviceCount} R:${info.receiverCount} P:${info.providerCount}",
+                                theme,
                                 onCopyPath,
                             )
-                            PropLine(stringResource(R.string.fm_apk_signature), info.certSubject, onCopyPath)
-                            PropLine("SHA-256", info.certSha256, onCopyPath)
-                            PropLine("SHA-1", info.certSha1, onCopyPath)
-                            PropLine("MD5", info.certMd5, onCopyPath)
+                            PropLine(stringResource(R.string.fm_apk_signature), info.certSubject, theme, onCopyPath)
+                            PropLine("SHA-256", info.certSha256, theme, onCopyPath)
+                            PropLine("SHA-1", info.certSha1, theme, onCopyPath)
+                            PropLine("MD5", info.certMd5, theme, onCopyPath)
                             if (info.permissions.isNotEmpty()) {
                                 Text(
                                     stringResource(R.string.fm_apk_permissions, info.permissions.size),
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 11.5.sp,
+                                    color = theme.onSurface,
                                     modifier = Modifier.padding(top = 4.dp),
                                 )
                                 Text(
@@ -902,12 +984,16 @@ internal fun FileManagerDialogsHost(
                 confirmButton = {
                     if (info != null) {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            TextButton(onClick = { onInspectArchiveBrowse(info.filePath) }) {
-                                Text(stringResource(R.string.fm_apk_browse))
+                            FmDialogTextButton(stringResource(R.string.fm_apk_browse), theme.accentColor) {
+                                onInspectArchiveBrowse(info.filePath)
                             }
-                            TextButton(enabled = !dlg.isInstalling, onClick = { onInstallApk(info.stagedPath) }) {
+                            TextButton(
+                                enabled = !dlg.isInstalling,
+                                onClick = { onInstallApk(info.stagedPath) },
+                                colors = accentBtnColors,
+                            ) {
                                 if (dlg.isInstalling) {
-                                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = theme.accentColor)
                                 } else {
                                     Icon(Icons.Rounded.InstallMobile, null, modifier = Modifier.size(16.dp))
                                     Text(" ${stringResource(R.string.fm_apk_install)}")
@@ -915,16 +1001,104 @@ internal fun FileManagerDialogsHost(
                             }
                         }
                     } else {
-                        TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+                        FmDialogTextButton(stringResource(R.string.close), theme.accentColor, onClick = onDismiss)
                     }
                 },
                 dismissButton = {
                     if (info != null) {
-                        TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+                        FmDialogTextButton(stringResource(R.string.close), theme.accentColor, onClick = onDismiss)
                     }
                 },
             )
         }
+    }
+}
+
+@Composable
+internal fun ProvideFmMaterialTheme(
+    theme: FileManagerTheme,
+    content: @Composable () -> Unit,
+) {
+    val onPrimary = if (theme.isDark) Color(0xFF0C0C0E) else Color.White
+    val scheme = if (theme.isDark) {
+        darkColorScheme(
+            primary = theme.accentColor,
+            onPrimary = onPrimary,
+            secondary = theme.accentColor,
+            onSecondary = onPrimary,
+            surface = theme.surfaceColor,
+            onSurface = theme.onSurface,
+            surfaceVariant = theme.cardHighColor,
+            onSurfaceVariant = theme.onSurfaceVariant,
+            surfaceContainer = theme.dialogColor,
+            surfaceContainerLow = theme.cardColor,
+            surfaceContainerHigh = theme.dialogColor,
+            surfaceContainerHighest = theme.cardHighColor,
+            outline = theme.borderColor,
+            outlineVariant = theme.borderColor,
+            error = theme.errorColor,
+        )
+    } else {
+        lightColorScheme(
+            primary = theme.accentColor,
+            onPrimary = onPrimary,
+            secondary = theme.accentColor,
+            onSecondary = onPrimary,
+            surface = theme.surfaceColor,
+            onSurface = theme.onSurface,
+            surfaceVariant = theme.cardHighColor,
+            onSurfaceVariant = theme.onSurfaceVariant,
+            surfaceContainer = theme.dialogColor,
+            surfaceContainerLow = theme.cardColor,
+            surfaceContainerHigh = theme.dialogColor,
+            surfaceContainerHighest = theme.cardHighColor,
+            outline = theme.borderColor,
+            outlineVariant = theme.borderColor,
+            error = theme.errorColor,
+        )
+    }
+    MaterialTheme(colorScheme = scheme, content = content)
+}
+
+@Composable
+internal fun FmAlertDialog(
+    theme: FileManagerTheme,
+    onDismissRequest: () -> Unit,
+    title: @Composable (() -> Unit)? = null,
+    text: @Composable (() -> Unit)? = null,
+    confirmButton: @Composable () -> Unit,
+    dismissButton: @Composable (() -> Unit)? = null,
+) {
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        title = title,
+        text = text,
+        confirmButton = confirmButton,
+        dismissButton = dismissButton,
+        containerColor = theme.dialogColor,
+        titleContentColor = theme.onSurface,
+        textContentColor = theme.onSurface,
+        iconContentColor = theme.accentColor,
+        tonalElevation = 0.dp,
+    )
+}
+
+@Composable
+internal fun FmDialogTextButton(
+    label: String,
+    color: Color,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        colors = ButtonDefaults.textButtonColors(
+            contentColor = color,
+            disabledContentColor = color.copy(alpha = 0.4f),
+        ),
+    ) {
+        Text(label)
     }
 }
 
@@ -989,6 +1163,7 @@ private fun FmTextInput(
 private fun PropLine(
     label: String,
     value: String,
+    theme: FileManagerTheme,
     onCopy: (String) -> Unit,
 ) {
     Column(
@@ -997,8 +1172,8 @@ private fun PropLine(
             .clickable { onCopy(value) }
             .padding(vertical = 2.dp),
     ) {
-        Text(label, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF79C0FF))
-        Text(value, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace)
+        Text(label, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = theme.accentColor)
+        Text(value, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, color = theme.onSurface)
     }
 }
 
@@ -1010,21 +1185,28 @@ private fun PermRow(
     wMask: Int,
     xMask: Int,
     labels: List<Int>,
+    theme: FileManagerTheme,
     onBitsChange: (Int) -> Unit,
 ) {
+    val checkColors = CheckboxDefaults.colors(
+        checkedColor = theme.accentColor,
+        uncheckedColor = theme.onSurfaceVariant,
+        checkmarkColor = if (theme.isDark) Color(0xFF0C0C0E) else Color.White,
+    )
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(title, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.width(60.dp))
+        Text(title, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = theme.onSurface, modifier = Modifier.width(60.dp))
         listOf(rMask, wMask, xMask).forEachIndexed { i, mask ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(
                     checked = (bits and mask) != 0,
                     onCheckedChange = { onBitsChange(bits xor mask) },
+                    colors = checkColors,
                 )
-                Text(stringResource(labels[i]), fontSize = 10.5.sp)
+                Text(stringResource(labels[i]), fontSize = 10.5.sp, color = theme.onSurface)
             }
         }
     }

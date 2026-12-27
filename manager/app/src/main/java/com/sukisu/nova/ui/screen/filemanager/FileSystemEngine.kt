@@ -22,6 +22,8 @@ import java.util.zip.CRC32
 
 internal object FileSystemEngine {
 
+    private val SCRIPT_EXTENSIONS = setOf("sh", "bash", "zsh", "ash", "rc")
+
     private val CODE_EXTENSIONS = setOf(
         "kt", "kts", "java", "rs", "c", "h", "cpp", "hpp", "cc", "py", "js", "mjs",
         "ts", "tsx", "jsx", "sh", "bash", "zsh", "rc", "xml", "json", "yml", "yaml",
@@ -37,6 +39,13 @@ internal object FileSystemEngine {
 
     private val IMAGE_EXTENSIONS = setOf("png", "jpg", "jpeg", "webp", "gif", "bmp", "heic", "heif")
     private val AUDIO_VIDEO_EXTENSIONS = setOf("mp3", "wav", "ogg", "flac", "m4a", "aac", "mp4", "mkv", "avi", "webm", "mov")
+
+    fun isScriptFile(name: String): Boolean {
+        val lower = name.lowercase(Locale.ROOT)
+        return lower.substringAfterLast('.', "") in SCRIPT_EXTENSIONS
+    }
+
+    fun isRcFile(name: String): Boolean = name.endsWith(".rc", ignoreCase = true)
 
     fun normalizePath(raw: String): String {
         val trimmed = raw.trim().ifEmpty { "/" }
@@ -69,21 +78,23 @@ internal object FileSystemEngine {
         if (entry.isDirectory) return FileCategory.DIRECTORY
         if (entry.isSymlink) return FileCategory.SYMLINK
         val lower = entry.name.lowercase(Locale.ROOT)
+        val ext = lower.substringAfterLast('.', "")
         return when {
             lower.endsWith(".apk") || lower.endsWith(".apks") || lower.endsWith(".xapk") -> FileCategory.APK
             ArchiveEngine.isSupportedArchive(lower) -> FileCategory.ARCHIVE
-            lower.substringAfterLast('.', "") in IMAGE_EXTENSIONS -> FileCategory.IMAGE
-            lower.substringAfterLast('.', "") in CODE_EXTENSIONS -> FileCategory.CODE
-            lower.substringAfterLast('.', "") in TEXT_EXTENSIONS ||
+            ext in IMAGE_EXTENSIONS -> FileCategory.IMAGE
+            ext in SCRIPT_EXTENSIONS -> FileCategory.SCRIPT
+            ext in CODE_EXTENSIONS -> FileCategory.CODE
+            ext in TEXT_EXTENSIONS ||
                 lower in setOf("makefile", "build.prop", "module.prop", "hosts", "fstab", "passwd", "group", "readme") -> FileCategory.TEXT
-            lower.substringAfterLast('.', "") in AUDIO_VIDEO_EXTENSIONS -> FileCategory.AUDIO_VIDEO
+            ext in AUDIO_VIDEO_EXTENSIONS -> FileCategory.AUDIO_VIDEO
             else -> FileCategory.BINARY
         }
     }
 
     fun isLikelyText(entry: FileEntry): Boolean {
         val cat = classifyFile(entry)
-        return cat == FileCategory.CODE || cat == FileCategory.TEXT
+        return cat == FileCategory.SCRIPT || cat == FileCategory.CODE || cat == FileCategory.TEXT
     }
 
     fun formatFileSize(bytes: Long): String {

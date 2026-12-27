@@ -57,9 +57,11 @@ internal fun FileManagerMiuix(
     val theme = FileManagerTheme(
         isKaorios = false,
         isMaterial = false,
+        isDark = isDark,
         accentColor = colorScheme.primary,
         rootColor = if (isDark) Color(0xFF3FB950) else Color(0xFF1F883D),
         surfaceColor = colorScheme.surface,
+        dialogColor = colorScheme.surfaceContainer.copy(alpha = 1f),
         cardColor = colorScheme.surfaceContainer,
         cardHighColor = colorScheme.surfaceContainerHigh,
         borderColor = colorScheme.outline.copy(alpha = 0.25f),
@@ -69,7 +71,7 @@ internal fun FileManagerMiuix(
         cornerRadius = 16.dp,
     )
 
-    val hasFullscreenOverlay = state.textEditor != null || state.hexViewer != null || state.diffViewer != null || state.imageViewer != null
+    val hasFullscreenOverlay = state.textEditor != null || state.hexViewer != null || state.diffViewer != null || state.imageViewer != null || state.scriptRunner != null
 
     AppScaffold(
         containerColor = if (hasCustomBackground) Color.Transparent else colorScheme.surface,

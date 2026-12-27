@@ -51,9 +51,11 @@ internal fun FileManagerMaterial(
     val theme = FileManagerTheme(
         isKaorios = false,
         isMaterial = true,
+        isDark = isDark,
         accentColor = colors.primary,
         rootColor = if (isDark) Color(0xFF3FB950) else Color(0xFF1F883D),
         surfaceColor = colors.surfaceContainer,
+        dialogColor = colors.surfaceContainerHigh.copy(alpha = 1f),
         cardColor = colors.surfaceContainerLow,
         cardHighColor = colors.surfaceContainerHigh,
         borderColor = colors.outlineVariant,
@@ -63,7 +65,7 @@ internal fun FileManagerMaterial(
         cornerRadius = 18.dp,
     )
 
-    val hasFullscreenOverlay = state.textEditor != null || state.hexViewer != null || state.diffViewer != null || state.imageViewer != null
+    val hasFullscreenOverlay = state.textEditor != null || state.hexViewer != null || state.diffViewer != null || state.imageViewer != null || state.scriptRunner != null
 
     ExpressiveScaffold(
         containerColor = if (hasCustomBackground) Color.Transparent else colors.surfaceContainer,

@@ -32,11 +32,9 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -388,21 +386,26 @@ internal fun FileManagerTextEditorOverlay(
     }
 
     if (showUnsavedDialog) {
-        AlertDialog(
+        FmAlertDialog(
+            theme = theme,
             onDismissRequest = { showUnsavedDialog = false },
             title = { Text(stringResource(R.string.fm_editor_unsaved_title)) },
             text = { Text(stringResource(R.string.fm_editor_unsaved_msg)) },
             confirmButton = {
-                TextButton(onClick = {
+                FmDialogTextButton(
+                    label = stringResource(R.string.fm_editor_discard),
+                    color = theme.errorColor,
+                ) {
                     showUnsavedDialog = false
                     onClose()
-                }) {
-                    Text(stringResource(R.string.fm_editor_discard), color = theme.errorColor)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showUnsavedDialog = false }) {
-                    Text(stringResource(R.string.cancel))
+                FmDialogTextButton(
+                    label = stringResource(R.string.cancel),
+                    color = theme.accentColor,
+                ) {
+                    showUnsavedDialog = false
                 }
             },
         )
@@ -411,7 +414,8 @@ internal fun FileManagerTextEditorOverlay(
     if (showGotoDialog) {
         var lineInput by remember { mutableStateOf("") }
         val lineState = rememberControlledTextFieldState(lineInput) { lineInput = it }
-        AlertDialog(
+        FmAlertDialog(
+            theme = theme,
             onDismissRequest = { showGotoDialog = false },
             title = { Text(stringResource(R.string.fm_editor_goto_line)) },
             text = {
@@ -420,6 +424,7 @@ internal fun FileManagerTextEditorOverlay(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
                         .background(theme.cardHighColor)
+                        .border(0.6.dp, theme.borderColor, RoundedCornerShape(8.dp))
                         .padding(10.dp),
                 ) {
                     BasicTextField(
@@ -432,7 +437,10 @@ internal fun FileManagerTextEditorOverlay(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                FmDialogTextButton(
+                    label = stringResource(android.R.string.ok),
+                    color = theme.accentColor,
+                ) {
                     val target = lineInput.trim().toIntOrNull()
                     if (target != null && lineCount > 0) {
                         val frac = ((target - 1).toFloat() / lineCount.toFloat()).coerceIn(0f, 1f)
@@ -441,13 +449,14 @@ internal fun FileManagerTextEditorOverlay(
                         }
                     }
                     showGotoDialog = false
-                }) {
-                    Text(stringResource(android.R.string.ok))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showGotoDialog = false }) {
-                    Text(stringResource(R.string.cancel))
+                FmDialogTextButton(
+                    label = stringResource(R.string.cancel),
+                    color = theme.accentColor,
+                ) {
+                    showGotoDialog = false
                 }
             },
         )

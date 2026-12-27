@@ -455,46 +455,64 @@ private fun FilePaneView(
         )
 
         // Pane path header
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(if (isActive) theme.cardHighColor.copy(alpha = 0.72f) else Color.Transparent)
                 .clickable(onClick = onFocus)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
         ) {
-            val displayPath = if (archive != null) {
-                val base = archive.archivePath.substringAfterLast('/')
-                if (archive.innerDir.isEmpty()) "[$base]" else "[$base]/${archive.innerDir}"
-            } else {
-                pane.currentPath
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                val displayPath = if (archive != null) {
+                    val base = archive.archivePath.substringAfterLast('/')
+                    if (archive.innerDir.isEmpty()) "[$base]" else "[$base]/${archive.innerDir}"
+                } else {
+                    pane.currentPath
+                }
+                Text(
+                    text = displayPath,
+                    color = if (isActive) theme.onSurface else theme.onSurfaceVariant,
+                    fontSize = if (isDual) 10.5.sp else 12.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.StartEllipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    imageVector = if (showFilter) Icons.Rounded.Close else Icons.Rounded.Search,
+                    contentDescription = stringResource(R.string.fm_filter_hint),
+                    tint = theme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(16.dp)
+                        .clickable {
+                            if (showFilter) {
+                                onFilterChange("")
+                                showFilter = false
+                            } else {
+                                onFocus()
+                                showFilter = true
+                            }
+                        },
+                )
             }
+            val folderCount = remember(entries) { entries.count { it.isDirectory } }
+            val fileCount = entries.size - folderCount
             Text(
-                text = displayPath,
-                color = if (isActive) theme.onSurface else theme.onSurfaceVariant,
-                fontSize = if (isDual) 10.5.sp else 12.sp,
+                text = if (isDual) {
+                    "D:$folderCount · F:$fileCount"
+                } else {
+                    stringResource(R.string.fm_pane_counts, folderCount, fileCount)
+                },
+                color = theme.onSurfaceVariant.copy(alpha = 0.8f),
+                fontSize = if (isDual) 8.5.sp else 10.sp,
                 fontFamily = FontFamily.Monospace,
-                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1,
-                overflow = TextOverflow.StartEllipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(
-                imageVector = if (showFilter) Icons.Rounded.Close else Icons.Rounded.Search,
-                contentDescription = stringResource(R.string.fm_filter_hint),
-                tint = theme.onSurfaceVariant,
-                modifier = Modifier
-                    .size(16.dp)
-                    .clickable {
-                        if (showFilter) {
-                            onFilterChange("")
-                            showFilter = false
-                        } else {
-                            onFocus()
-                            showFilter = true
-                        }
-                    },
             )
         }
 
@@ -742,6 +760,7 @@ private fun FileEntryRow(
         FileCategory.APK -> Icons.Rounded.Android to Color(0xFF3FB950)
         FileCategory.ARCHIVE -> Icons.Rounded.Extension to Color(0xFFBC8CFF)
         FileCategory.IMAGE -> Icons.Rounded.Image to Color(0xFF58A6FF)
+        FileCategory.SCRIPT -> Icons.Rounded.Terminal to Color(0xFF4C9AFF)
         FileCategory.CODE -> Icons.Rounded.Code to Color(0xFFFFA657)
         FileCategory.TEXT -> Icons.Rounded.Article to theme.accentColor
         FileCategory.AUDIO_VIDEO -> Icons.Rounded.PlayArrow to Color(0xFFFF7B72)

@@ -61,9 +61,11 @@ internal fun FileManagerKaoriosMiuix(
     val theme = FileManagerTheme(
         isKaorios = true,
         isMaterial = false,
+        isDark = isDark,
         accentColor = accent,
         rootColor = if (isDark) Color(0xFF34C759) else Color(0xFF1F9D45),
         surfaceColor = colorScheme.surface,
+        dialogColor = colorScheme.surfaceContainer.copy(alpha = 1f),
         cardColor = kaoriosCardContainerColor(),
         cardHighColor = kaoriosCardContainerColor(colorScheme.surfaceContainerHigh),
         borderColor = kaoriosCardBorderColor(),
@@ -73,7 +75,7 @@ internal fun FileManagerKaoriosMiuix(
         cornerRadius = KaoriosTokens.CardRadius.dp,
     )
 
-    val hasFullscreenOverlay = state.textEditor != null || state.hexViewer != null || state.diffViewer != null || state.imageViewer != null
+    val hasFullscreenOverlay = state.textEditor != null || state.hexViewer != null || state.diffViewer != null || state.imageViewer != null || state.scriptRunner != null
 
     AppScaffold(
         containerColor = if (hasCustomBackground) Color.Transparent else colorScheme.surface,

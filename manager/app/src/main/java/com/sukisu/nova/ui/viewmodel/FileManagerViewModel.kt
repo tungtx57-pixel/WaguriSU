@@ -27,21 +27,32 @@ import com.sukisu.nova.ui.screen.filemanager.ImageViewerState
 import com.sukisu.nova.ui.screen.filemanager.NewItemKind
 import com.sukisu.nova.ui.screen.filemanager.PaneSide
 import com.sukisu.nova.ui.screen.filemanager.PaneState
+import com.sukisu.nova.ui.screen.filemanager.RcRunMode
+import com.sukisu.nova.ui.screen.filemanager.ScriptEnvMode
+import com.sukisu.nova.ui.screen.filemanager.ScriptExecutionEngine
+import com.sukisu.nova.ui.screen.filemanager.ScriptOutputKind
+import com.sukisu.nova.ui.screen.filemanager.ScriptOutputLine
+import com.sukisu.nova.ui.screen.filemanager.ScriptRunnerState
 import com.sukisu.nova.ui.screen.filemanager.SortMode
 import com.sukisu.nova.ui.screen.filemanager.TextDiffEngine
 import com.sukisu.nova.ui.screen.filemanager.TextEditorState
 import com.sukisu.nova.ui.util.rootAvailable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.BufferedWriter
 import java.io.File
+import java.io.InputStream
+import java.io.InputStreamReader
 import java.nio.charset.Charset
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 
 class FileManagerViewModel : ViewModel() {
 
@@ -50,6 +61,15 @@ class FileManagerViewModel : ViewModel() {
 
     private val prefs = ksuApp.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private var searchJob: Job? = null
+
+    private var scriptJob: Job? = null
+    @Volatile private var scriptProcess: Process? = null
+    @Volatile private var scriptWriter: BufferedWriter? = null
+    @Volatile private var scriptShellPid: Long = -1L
+    @Volatile private var scriptTempFiles: List<String> = emptyList()
+    @Volatile private var scriptAsRoot: Boolean = false
+    private val scriptLineId = AtomicLong(0L)
+    private val scriptLock = Any()
 
     init {
         viewModelScope.launch {
@@ -368,6 +388,7 @@ class FileManagerViewModel : ViewModel() {
             FileCategory.APK -> openApkInspector(entry)
             FileCategory.ARCHIVE -> openArchiveInPane(side, entry)
             FileCategory.IMAGE -> openImageViewer(entry)
+            FileCategory.SCRIPT -> openScriptActionDialog(entry)
             FileCategory.CODE, FileCategory.TEXT -> openTextEditor(entry)
             else -> {
                 val isZip = ArchiveEngine.isZipLike(entry.name)
@@ -1385,6 +1406,7 @@ class FileManagerViewModel : ViewModel() {
             BookmarkItem("Downloads", "/sdcard/Download"),
             BookmarkItem("Root /", "/"),
             BookmarkItem("Data ADB", "/data/adb"),
+            BookmarkItem("Local Tmp", "/data/local/tmp"),
             BookmarkItem("KSU Modules", "/data/adb/modules"),
             BookmarkItem("App Data", "/data/data"),
             BookmarkItem("System", "/system"),
@@ -1441,9 +1463,419 @@ class FileManagerViewModel : ViewModel() {
         }
     }
 
+    private fun loadScriptEnvMode(): ScriptEnvMode {
+        val raw = prefs.getString(KEY_SCRIPT_ENV_MODE, ScriptEnvMode.SYSTEM.name)
+        return runCatching { ScriptEnvMode.valueOf(raw ?: ScriptEnvMode.SYSTEM.name) }
+            .getOrDefault(ScriptEnvMode.SYSTEM)
+    }
+
+    private fun loadScriptExecRoot(): Boolean =
+        prefs.getBoolean(KEY_SCRIPT_EXEC_ROOT, _uiState.value.isRootEnabled)
+
+    fun openScriptActionDialog(entry: FileEntry) {
+        _uiState.update {
+            it.copy(
+                activeDialog = FileManagerDialog.ScriptAction(
+                    entry = entry,
+                    envMode = loadScriptEnvMode(),
+                    executeAsRoot = loadScriptExecRoot(),
+                    rcMode = RcRunMode.AUTO,
+                    showPreferences = true,
+                ),
+            )
+        }
+    }
+
+    fun updateScriptDialogPrefs(
+        envMode: ScriptEnvMode? = null,
+        executeAsRoot: Boolean? = null,
+        rcMode: RcRunMode? = null,
+        togglePreferences: Boolean = false,
+    ) {
+        val editor = prefs.edit()
+        var changed = false
+        if (envMode != null) {
+            editor.putString(KEY_SCRIPT_ENV_MODE, envMode.name)
+            changed = true
+        }
+        if (executeAsRoot != null) {
+            editor.putBoolean(KEY_SCRIPT_EXEC_ROOT, executeAsRoot)
+            changed = true
+        }
+        if (changed) editor.apply()
+
+        _uiState.update { state ->
+            val cur = state.activeDialog as? FileManagerDialog.ScriptAction ?: return@update state
+            state.copy(
+                activeDialog = cur.copy(
+                    envMode = envMode ?: cur.envMode,
+                    executeAsRoot = executeAsRoot ?: cur.executeAsRoot,
+                    rcMode = rcMode ?: cur.rcMode,
+                    showPreferences = if (togglePreferences) !cur.showPreferences else cur.showPreferences,
+                ),
+            )
+        }
+    }
+
+    fun executeScript(
+        entry: FileEntry,
+        envMode: ScriptEnvMode,
+        asRoot: Boolean,
+        rcMode: RcRunMode,
+    ) {
+        dismissDialog()
+        stopScriptProcessInternal(markStopped = false)
+
+        val workDir = FileSystemEngine.parentOf(entry.path)
+        val now = System.currentTimeMillis()
+        scriptAsRoot = asRoot
+        scriptShellPid = -1L
+        scriptTempFiles = emptyList()
+
+        _uiState.update {
+            it.copy(
+                scriptRunner = ScriptRunnerState(
+                    title = entry.name,
+                    scriptPath = entry.path,
+                    workingDir = workDir,
+                    envMode = envMode,
+                    asRoot = asRoot,
+                    rcMode = rcMode,
+                    resolvedModeLabel = if (FileSystemEngine.isRcFile(entry.name) && rcMode == RcRunMode.INIT_RC) "INIT.RC" else "SH",
+                    lines = listOf(
+                        ScriptOutputLine(
+                            id = scriptLineId.incrementAndGet(),
+                            text = "$ ${entry.path}",
+                            kind = ScriptOutputKind.SYSTEM,
+                        ),
+                    ),
+                    partialLine = "",
+                    isRunning = true,
+                    exitCode = null,
+                    wasStopped = false,
+                    startedAtMs = now,
+                    finishedAtMs = null,
+                ),
+            )
+        }
+
+        scriptJob = viewModelScope.launch {
+            val launchResult = withContext(Dispatchers.IO) {
+                ScriptExecutionEngine.launchScript(
+                    scriptPath = entry.path,
+                    workingDir = workDir,
+                    envMode = envMode,
+                    asRoot = asRoot,
+                    rcMode = rcMode,
+                )
+            }
+
+            if (launchResult.isFailure) {
+                val msg = launchResult.exceptionOrNull()?.message ?: "Failed to launch script"
+                appendScriptLine(msg, ScriptOutputKind.STDERR)
+                _uiState.update { state ->
+                    val cur = state.scriptRunner ?: return@update state
+                    state.copy(
+                        scriptRunner = cur.copy(
+                            isRunning = false,
+                            exitCode = -1,
+                            finishedAtMs = System.currentTimeMillis(),
+                        ),
+                    )
+                }
+                return@launch
+            }
+
+            val launched = launchResult.getOrThrow()
+            scriptProcess = launched.process
+            scriptWriter = launched.writer
+            scriptTempFiles = launched.tempFilesToClean
+
+            _uiState.update { state ->
+                val cur = state.scriptRunner ?: return@update state
+                state.copy(scriptRunner = cur.copy(resolvedModeLabel = launched.resolvedModeLabel))
+            }
+
+            val exitCode = withContext(Dispatchers.IO) {
+                try {
+                    coroutineScope {
+                        val stdoutJob = launch {
+                            readScriptStream(launched.process.inputStream, ScriptOutputKind.STDOUT, capturePid = true)
+                        }
+                        val stderrJob = launch {
+                            readScriptStream(launched.process.errorStream, ScriptOutputKind.STDERR, capturePid = false)
+                        }
+                        stdoutJob.join()
+                        stderrJob.join()
+                    }
+                    runCatching { launched.process.waitFor() }.getOrDefault(-1)
+                } finally {
+                    val temps = scriptTempFiles
+                    scriptTempFiles = emptyList()
+                    ScriptExecutionEngine.cleanupTempFiles(temps, asRoot)
+                    runCatching { launched.writer.close() }
+                    if (scriptProcess === launched.process) {
+                        scriptProcess = null
+                        scriptWriter = null
+                        scriptShellPid = -1L
+                    }
+                }
+            }
+
+            flushScriptPartialLine()
+            _uiState.update { state ->
+                val cur = state.scriptRunner ?: return@update state
+                if (cur.wasStopped) return@update state
+                state.copy(
+                    scriptRunner = cur.copy(
+                        isRunning = false,
+                        exitCode = exitCode,
+                        partialLine = "",
+                        finishedAtMs = System.currentTimeMillis(),
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun readScriptStream(
+        stream: InputStream,
+        kind: ScriptOutputKind,
+        capturePid: Boolean,
+    ) {
+        val reader = InputStreamReader(stream, Charsets.UTF_8)
+        val buffer = CharArray(2048)
+        val lineBuf = StringBuilder()
+        var pidCaptured = !capturePid
+
+        try {
+            while (true) {
+                val read = reader.read(buffer)
+                if (read < 0) break
+                if (read == 0) continue
+
+                val chunk = ScriptExecutionEngine.stripAnsi(String(buffer, 0, read))
+                val completed = mutableListOf<String>()
+
+                for (ch in chunk) {
+                    when (ch) {
+                        '\n' -> {
+                            val line = lineBuf.toString()
+                            lineBuf.clear()
+                            if (!pidCaptured && line.startsWith(ScriptExecutionEngine.PID_MARKER)) {
+                                scriptShellPid = line.removePrefix(ScriptExecutionEngine.PID_MARKER).trim().toLongOrNull() ?: -1L
+                                pidCaptured = true
+                            } else {
+                                completed += line
+                            }
+                        }
+
+                        '\r' -> {
+                            lineBuf.clear()
+                        }
+
+                        else -> lineBuf.append(ch)
+                    }
+                }
+
+                val partial = if (!pidCaptured && lineBuf.toString().startsWith(ScriptExecutionEngine.PID_MARKER)) {
+                    ""
+                } else {
+                    lineBuf.toString()
+                }
+                publishScriptChunk(completed, kind, if (kind == ScriptOutputKind.STDOUT) partial else null)
+            }
+        } catch (_: Throwable) {
+            // Stream closed on process termination/stop.
+        } finally {
+            val remaining = lineBuf.toString()
+            if (remaining.isNotEmpty() && !(capturePid && !pidCaptured && remaining.startsWith(ScriptExecutionEngine.PID_MARKER))) {
+                appendScriptLine(remaining, kind)
+            }
+            runCatching { reader.close() }
+        }
+    }
+
+    private fun publishScriptChunk(
+        completed: List<String>,
+        kind: ScriptOutputKind,
+        partialStdout: String?,
+    ) {
+        if (completed.isEmpty() && partialStdout == null) return
+        synchronized(scriptLock) {
+            _uiState.update { state ->
+                val cur = state.scriptRunner ?: return@update state
+                val newLines = if (completed.isEmpty()) {
+                    cur.lines
+                } else {
+                    val merged = ArrayList<ScriptOutputLine>(cur.lines.size + completed.size)
+                    merged.addAll(cur.lines)
+                    for (text in completed) {
+                        merged.add(ScriptOutputLine(scriptLineId.incrementAndGet(), text, kind))
+                    }
+                    if (merged.size > MAX_SCRIPT_LINES) {
+                        merged.subList(merged.size - MAX_SCRIPT_LINES, merged.size).toList()
+                    } else {
+                        merged
+                    }
+                }
+                state.copy(
+                    scriptRunner = cur.copy(
+                        lines = newLines,
+                        partialLine = partialStdout ?: cur.partialLine,
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun appendScriptLine(text: String, kind: ScriptOutputKind) {
+        publishScriptChunk(listOf(text), kind, if (kind == ScriptOutputKind.STDOUT) "" else null)
+    }
+
+    private fun flushScriptPartialLine() {
+        synchronized(scriptLock) {
+            _uiState.update { state ->
+                val cur = state.scriptRunner ?: return@update state
+                if (cur.partialLine.isEmpty()) return@update state
+                val updated = (cur.lines + ScriptOutputLine(scriptLineId.incrementAndGet(), cur.partialLine, ScriptOutputKind.STDOUT))
+                    .takeLast(MAX_SCRIPT_LINES)
+                state.copy(scriptRunner = cur.copy(lines = updated, partialLine = ""))
+            }
+        }
+    }
+
+    fun sendScriptInput(input: String, appendNewline: Boolean = true) {
+        val writer = scriptWriter ?: return
+        val echo = input.ifEmpty { "↵" }
+        appendScriptLine("> $echo", ScriptOutputKind.INPUT)
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                writer.write(if (appendNewline) "$input\n" else input)
+                writer.flush()
+            }.onFailure { err ->
+                appendScriptLine("stdin error: ${err.message}", ScriptOutputKind.STDERR)
+            }
+        }
+    }
+
+    fun stopRunningScript() {
+        stopScriptProcessInternal(markStopped = true)
+    }
+
+    private fun stopScriptProcessInternal(markStopped: Boolean) {
+        val proc = scriptProcess
+        val pid = scriptShellPid
+        val asRoot = scriptAsRoot
+        val temps = scriptTempFiles
+        scriptProcess = null
+        scriptWriter = null
+        scriptShellPid = -1L
+        scriptTempFiles = emptyList()
+        scriptJob?.cancel()
+        scriptJob = null
+
+        if (markStopped) {
+            _uiState.update { state ->
+                val cur = state.scriptRunner ?: return@update state
+                val flushedLines = if (cur.partialLine.isNotEmpty()) {
+                    cur.lines + ScriptOutputLine(scriptLineId.incrementAndGet(), cur.partialLine, ScriptOutputKind.STDOUT)
+                } else {
+                    cur.lines
+                }
+                state.copy(
+                    scriptRunner = cur.copy(
+                        lines = (flushedLines + ScriptOutputLine(
+                            scriptLineId.incrementAndGet(),
+                            ksuApp.getString(R.string.fm_script_stopped),
+                            ScriptOutputKind.SYSTEM,
+                        )).takeLast(MAX_SCRIPT_LINES),
+                        partialLine = "",
+                        isRunning = false,
+                        wasStopped = true,
+                        finishedAtMs = System.currentTimeMillis(),
+                    ),
+                )
+            }
+        }
+
+        if (proc != null || pid > 0L || temps.isNotEmpty()) {
+            viewModelScope.launch(Dispatchers.IO) {
+                ScriptExecutionEngine.killScriptProcess(proc, pid, asRoot)
+                ScriptExecutionEngine.cleanupTempFiles(temps, asRoot)
+            }
+        }
+    }
+
+    fun rerunScript() {
+        val cur = _uiState.value.scriptRunner ?: return
+        val entry = FileEntry(
+            name = cur.title,
+            path = cur.scriptPath,
+            isDirectory = false,
+        )
+        executeScript(entry, cur.envMode, cur.asRoot, cur.rcMode)
+    }
+
+    fun clearScriptOutput() {
+        synchronized(scriptLock) {
+            _uiState.update { state ->
+                val cur = state.scriptRunner ?: return@update state
+                state.copy(scriptRunner = cur.copy(lines = emptyList(), partialLine = ""))
+            }
+        }
+    }
+
+    fun saveScriptOutput() {
+        val cur = _uiState.value.scriptRunner ?: return
+        val text = buildString {
+            for (line in cur.lines) append(line.text).append('\n')
+            if (cur.partialLine.isNotEmpty()) append(cur.partialLine).append('\n')
+        }
+        val logName = "${cur.title.substringBeforeLast('.')}.log"
+        val destPath = FileSystemEngine.joinPath(cur.workingDir, logName)
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                FileSystemEngine.writeFileBytes(destPath, text.toByteArray(Charsets.UTF_8), cur.asRoot)
+            }
+            res.onSuccess {
+                showToast(ksuApp.getString(R.string.fm_script_log_saved, destPath))
+                refreshPane(_uiState.value.activePane)
+            }.onFailure {
+                showToast(ksuApp.getString(R.string.fm_op_failed, it.message ?: "log"))
+            }
+        }
+    }
+
+    fun closeScriptRunner() {
+        if (_uiState.value.scriptRunner?.isRunning == true) {
+            stopScriptProcessInternal(markStopped = true)
+        }
+        _uiState.update { it.copy(scriptRunner = null) }
+        refreshPane(_uiState.value.activePane)
+    }
+
+    override fun onCleared() {
+        val proc = scriptProcess
+        val pid = scriptShellPid
+        val asRoot = scriptAsRoot
+        val temps = scriptTempFiles
+        scriptJob?.cancel()
+        if (proc != null || pid > 0L || temps.isNotEmpty()) {
+            Thread {
+                ScriptExecutionEngine.killScriptProcess(proc, pid, asRoot)
+                ScriptExecutionEngine.cleanupTempFiles(temps, asRoot)
+            }.start()
+        }
+        super.onCleared()
+    }
+
     companion object {
         private const val PREFS_NAME = "wagurisu_fm_prefs"
         private const val KEY_BOOKMARKS = "custom_bookmarks"
+        private const val KEY_SCRIPT_ENV_MODE = "script_env_mode"
+        private const val KEY_SCRIPT_EXEC_ROOT = "script_exec_root"
+        private const val MAX_SCRIPT_LINES = 2000
 
         fun computeBatchRename(
             original: String,

@@ -29,11 +29,9 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -305,7 +303,8 @@ internal fun FileManagerHexViewerOverlay(
     editingByte?.let { (offset, curByte) ->
         var valueText by remember(offset) { mutableStateOf(String.format(Locale.ROOT, "%02X", curByte.toInt() and 0xFF)) }
         val inputState = rememberControlledTextFieldState(valueText) { valueText = it }
-        AlertDialog(
+        FmAlertDialog(
+            theme = theme,
             onDismissRequest = { editingByte = null },
             title = { Text(stringResource(R.string.fm_hex_edit_byte, String.format(Locale.ROOT, "0x%X", offset))) },
             text = {
@@ -314,6 +313,7 @@ internal fun FileManagerHexViewerOverlay(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
                         .background(theme.cardHighColor)
+                        .border(0.6.dp, theme.borderColor, RoundedCornerShape(8.dp))
                         .padding(10.dp),
                 ) {
                     BasicTextField(
@@ -330,16 +330,20 @@ internal fun FileManagerHexViewerOverlay(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                FmDialogTextButton(
+                    label = stringResource(R.string.fm_editor_save),
+                    color = theme.accentColor,
+                ) {
                     onPatchByte(offset, valueText)
                     editingByte = null
-                }) {
-                    Text(stringResource(R.string.fm_editor_save))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { editingByte = null }) {
-                    Text(stringResource(R.string.cancel))
+                FmDialogTextButton(
+                    label = stringResource(R.string.cancel),
+                    color = theme.accentColor,
+                ) {
+                    editingByte = null
                 }
             },
         )

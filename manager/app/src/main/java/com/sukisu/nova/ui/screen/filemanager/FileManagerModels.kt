@@ -22,6 +22,7 @@ enum class FileCategory {
     APK,
     ARCHIVE,
     IMAGE,
+    SCRIPT,
     CODE,
     TEXT,
     AUDIO_VIDEO,
@@ -239,6 +240,49 @@ data class ImageViewerState(
     val sizeBytes: Long,
 )
 
+enum class ScriptEnvMode {
+    SYSTEM,
+    EXTENSION_PACK,
+}
+
+enum class RcRunMode {
+    AUTO,
+    SHELL,
+    INIT_RC,
+}
+
+enum class ScriptOutputKind {
+    STDOUT,
+    STDERR,
+    INPUT,
+    SYSTEM,
+}
+
+@Immutable
+data class ScriptOutputLine(
+    val id: Long,
+    val text: String,
+    val kind: ScriptOutputKind,
+)
+
+@Immutable
+data class ScriptRunnerState(
+    val title: String,
+    val scriptPath: String,
+    val workingDir: String,
+    val envMode: ScriptEnvMode,
+    val asRoot: Boolean,
+    val rcMode: RcRunMode = RcRunMode.AUTO,
+    val resolvedModeLabel: String = "",
+    val lines: List<ScriptOutputLine> = emptyList(),
+    val partialLine: String = "",
+    val isRunning: Boolean = true,
+    val exitCode: Int? = null,
+    val wasStopped: Boolean = false,
+    val startedAtMs: Long = System.currentTimeMillis(),
+    val finishedAtMs: Long? = null,
+)
+
 sealed interface FileManagerDialog {
     data class ItemMenu(val entry: FileEntry) : FileManagerDialog
     data class Rename(val entry: FileEntry) : FileManagerDialog
@@ -266,6 +310,13 @@ sealed interface FileManagerDialog {
         val error: String? = null,
     ) : FileManagerDialog
     data class OpenAs(val entry: FileEntry, val isKsuModuleZip: Boolean = false) : FileManagerDialog
+    data class ScriptAction(
+        val entry: FileEntry,
+        val envMode: ScriptEnvMode,
+        val executeAsRoot: Boolean,
+        val rcMode: RcRunMode = RcRunMode.AUTO,
+        val showPreferences: Boolean = true,
+    ) : FileManagerDialog
     data object SortOptions : FileManagerDialog
 }
 
@@ -284,6 +335,7 @@ data class FileManagerUiState(
     val hexViewer: HexViewerState? = null,
     val diffViewer: DiffViewerState? = null,
     val imageViewer: ImageViewerState? = null,
+    val scriptRunner: ScriptRunnerState? = null,
     val toastMessage: String? = null,
 ) {
     val activePaneState: PaneState get() = if (activePane == PaneSide.LEFT) leftPane else rightPane
@@ -294,9 +346,11 @@ data class FileManagerUiState(
 data class FileManagerTheme(
     val isKaorios: Boolean,
     val isMaterial: Boolean,
+    val isDark: Boolean,
     val accentColor: Color,
     val rootColor: Color,
     val surfaceColor: Color,
+    val dialogColor: Color,
     val cardColor: Color,
     val cardHighColor: Color,
     val borderColor: Color,
