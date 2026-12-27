@@ -47,12 +47,12 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material.icons.rounded.AccountCircle
-import androidx.compose.material.icons.rounded.DeveloperBoard
+import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Smartphone
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -451,7 +451,7 @@ private fun KaoriosHyperBentoGrid(
 
     val socTile: @Composable (Modifier) -> Unit = { mod ->
         KaoriosBentoTile(
-            icon = Icons.Rounded.DeveloperBoard,
+            icon = Icons.Rounded.Speed,
             label = stringResource(R.string.kaorios_hw_processor),
             value = hw.socName.ifBlank { "Unknown" },
             subtitle = cpuSub,
@@ -952,7 +952,7 @@ private fun KaoriosDeviceNameCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Smartphone,
+                        imageVector = Icons.Rounded.Android,
                         contentDescription = null,
                         tint = accent,
                         modifier = Modifier.size(16.dp),
