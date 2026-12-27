@@ -20,3 +20,17 @@ fun shouldShowSplitPane(): Boolean {
         safeInsets.getLeft(density, direction) - safeInsets.getRight(density, direction)
     return availableWidth >= 840f * density.density
 }
+
+@Composable
+fun shouldUseKaoriosNavigationRail(): Boolean {
+    val density = Density(LocalResources.current.displayMetrics.density)
+    val containerWidthDp = LocalWindowInfo.current.containerSize.width / density.density
+    return containerWidthDp >= 640f
+}
+
+@Composable
+fun shouldKaoriosRailStartExpanded(): Boolean {
+    val density = Density(LocalResources.current.displayMetrics.density)
+    val containerWidthDp = LocalWindowInfo.current.containerSize.width / density.density
+    return containerWidthDp >= 900f
+}

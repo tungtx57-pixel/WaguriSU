@@ -16,16 +16,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,10 +31,8 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
@@ -65,13 +59,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -91,6 +87,8 @@ import com.sukisu.nova.ui.component.Storefront
 import com.sukisu.nova.ui.component.WarningLevel
 import com.sukisu.nova.ui.component.avatar.AvatarPickerDialog
 import com.sukisu.nova.ui.component.background.DynamicWallpaperBackground
+import com.sukisu.nova.ui.component.bottombar.LocalKaoriosRailExpanded
+import com.sukisu.nova.ui.component.bottombar.miuixSafeInsets
 import com.sukisu.nova.ui.component.dialog.rememberConfirmDialog
 import com.sukisu.nova.ui.component.miuix.AppScaffold
 import com.sukisu.nova.ui.component.miuix.TopAppBar
@@ -122,6 +120,7 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassNavigationRailDefaults
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -160,10 +159,12 @@ fun HomePagerKaoriosMiuix(
     }
 
     val copiedTemplate = stringResource(R.string.kaorios_copied)
-    val copyToClipboard: (String) -> Unit = { value ->
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        cm?.setPrimaryClip(ClipData.newPlainText("WaguriSU", value))
-        Toast.makeText(context, copiedTemplate, Toast.LENGTH_SHORT).show()
+    val copyToClipboard: (String) -> Unit = remember(context, copiedTemplate) {
+        { value ->
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            cm?.setPrimaryClip(ClipData.newPlainText("WaguriSU", value))
+            Toast.makeText(context, copiedTemplate, Toast.LENGTH_SHORT).show()
+        }
     }
 
     AvatarPickerDialog(
@@ -256,7 +257,7 @@ fun HomePagerKaoriosMiuix(
             }
         },
         popupHost = { },
-        contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal),
+        contentWindowInsets = miuixSafeInsets().only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
         Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
             LazyColumn(
@@ -471,63 +472,88 @@ private fun KaoriosHyperBentoGrid(
         )
     }
 
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val containerWidthPx = LocalWindowInfo.current.containerSize.width
+    val safeHorizontal = miuixSafeInsets().only(WindowInsetsSides.Horizontal)
+    val safeHorizontalPx = safeHorizontal.getLeft(density, layoutDirection) +
+        safeHorizontal.getRight(density, layoutDirection)
+    val railExpanded = LocalKaoriosRailExpanded.current
+    val railReservedDp = if (railExpanded) {
+        GlassNavigationRailDefaults.Margin + GlassNavigationRailDefaults.ExpandedWidth
+    } else {
+        0.dp
+    }
+    val settledContentWidth = with(density) {
+        (containerWidthPx - safeHorizontalPx).coerceAtLeast(0).toDp()
+    } - railReservedDp - (KaoriosTokens.HorizontalPadding.dp * 2)
+    val fontScale = density.fontScale.coerceIn(1f, 1.35f)
+    val tileHeight = (96f * fontScale).dp
+    val heroRowHeight = tileHeight * 2 + gap
+
     Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            when {
-                maxWidth >= 960.dp -> {
+        when {
+            settledContentWidth >= 960.dp -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(heroRowHeight),
+                    horizontalArrangement = Arrangement.spacedBy(gap),
+                ) {
+                    heroCard(Modifier.weight(1.05f).fillMaxHeight())
+                    Column(
+                        modifier = Modifier.weight(0.85f).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(gap),
+                    ) {
+                        storageCard(Modifier.fillMaxWidth().weight(1f))
+                        deviceCard(Modifier.fillMaxWidth().weight(1f))
+                    }
+                    Column(
+                        modifier = Modifier.weight(1.25f).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(gap),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(gap),
+                        ) {
+                            superuserTile(Modifier.weight(1f).fillMaxHeight())
+                            moduleTile(Modifier.weight(1f).fillMaxHeight())
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(gap),
+                        ) {
+                            socTile(Modifier.weight(1f).fillMaxHeight())
+                            ramTile(Modifier.weight(1f).fillMaxHeight())
+                        }
+                    }
+                }
+            }
+
+            settledContentWidth >= 460.dp -> {
+                // Keeps Hero + Storage/Device in the exact same slots across phone-landscape rail
+                // expand/collapse (~768dp <-> ~506dp) so the hero card never tears down mid-spring.
+                Column(verticalArrangement = Arrangement.spacedBy(gap)) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(IntrinsicSize.Max),
+                            .height(heroRowHeight),
                         horizontalArrangement = Arrangement.spacedBy(gap),
                     ) {
-                        heroCard(Modifier.weight(1.1f).fillMaxHeight())
+                        heroCard(Modifier.weight(1.05f).fillMaxHeight())
                         Column(
-                            modifier = Modifier.weight(0.9f).fillMaxHeight(),
+                            modifier = Modifier.weight(0.95f).fillMaxHeight(),
                             verticalArrangement = Arrangement.spacedBy(gap),
                         ) {
-                            deviceCard(Modifier.fillMaxWidth().weight(1f))
                             storageCard(Modifier.fillMaxWidth().weight(1f))
-                        }
-                        Column(
-                            modifier = Modifier.weight(1.25f).fillMaxHeight(),
-                            verticalArrangement = Arrangement.spacedBy(gap),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().weight(1f),
-                                horizontalArrangement = Arrangement.spacedBy(gap),
-                            ) {
-                                superuserTile(Modifier.weight(1f).fillMaxHeight())
-                                moduleTile(Modifier.weight(1f).fillMaxHeight())
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth().weight(1f),
-                                horizontalArrangement = Arrangement.spacedBy(gap),
-                            ) {
-                                socTile(Modifier.weight(1f).fillMaxHeight())
-                                ramTile(Modifier.weight(1f).fillMaxHeight())
-                            }
+                            deviceCard(Modifier.fillMaxWidth().weight(1f))
                         }
                     }
-                }
-
-                maxWidth >= 680.dp -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                    if (settledContentWidth >= 680.dp) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
-                            horizontalArrangement = Arrangement.spacedBy(gap),
-                        ) {
-                            heroCard(Modifier.weight(1.1f).fillMaxHeight())
-                            Column(
-                                modifier = Modifier.weight(0.9f).fillMaxHeight(),
-                                verticalArrangement = Arrangement.spacedBy(gap),
-                            ) {
-                                deviceCard(Modifier.fillMaxWidth().weight(1f))
-                                storageCard(Modifier.fillMaxWidth().weight(1f))
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(tileHeight),
                             horizontalArrangement = Arrangement.spacedBy(gap),
                         ) {
                             superuserTile(Modifier.weight(1f).fillMaxHeight())
@@ -535,33 +561,58 @@ private fun KaoriosHyperBentoGrid(
                             socTile(Modifier.weight(1f).fillMaxHeight())
                             ramTile(Modifier.weight(1f).fillMaxHeight())
                         }
-                    }
-                }
-
-                else -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-                        heroCard(Modifier.fillMaxWidth())
+                    } else {
                         Row(
-                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
-                            horizontalArrangement = Arrangement.spacedBy(gap),
-                        ) {
-                            deviceCard(Modifier.weight(1f).fillMaxHeight())
-                            storageCard(Modifier.weight(1f).fillMaxHeight())
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(tileHeight),
                             horizontalArrangement = Arrangement.spacedBy(gap),
                         ) {
                             superuserTile(Modifier.weight(1f).fillMaxHeight())
                             moduleTile(Modifier.weight(1f).fillMaxHeight())
                         }
                         Row(
-                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(tileHeight),
                             horizontalArrangement = Arrangement.spacedBy(gap),
                         ) {
                             socTile(Modifier.weight(1f).fillMaxHeight())
                             ramTile(Modifier.weight(1f).fillMaxHeight())
                         }
+                    }
+                }
+            }
+
+            else -> {
+                Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                    heroCard(Modifier.fillMaxWidth())
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(tileHeight),
+                        horizontalArrangement = Arrangement.spacedBy(gap),
+                    ) {
+                        storageCard(Modifier.weight(1f).fillMaxHeight())
+                        deviceCard(Modifier.weight(1f).fillMaxHeight())
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(tileHeight),
+                        horizontalArrangement = Arrangement.spacedBy(gap),
+                    ) {
+                        superuserTile(Modifier.weight(1f).fillMaxHeight())
+                        moduleTile(Modifier.weight(1f).fillMaxHeight())
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(tileHeight),
+                        horizontalArrangement = Arrangement.spacedBy(gap),
+                    ) {
+                        socTile(Modifier.weight(1f).fillMaxHeight())
+                        ramTile(Modifier.weight(1f).fillMaxHeight())
                     }
                 }
             }
@@ -617,7 +668,7 @@ private fun KaoriosHeroCard(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val shape = RoundedCornerShape(KaoriosTokens.CardRadius.dp)
+    val shape = KaoriosTokens.CardShape
     val avatarFile = remember(context, avatarUpdatedAt) { TelegramAvatarFetcher.avatarFile(context) }
     val hasCustomAvatar = avatarFile.isFile && avatarFile.length() > 0L
 
@@ -625,7 +676,29 @@ private fun KaoriosHeroCard(
         mutableStateOf(false)
     }
     val dynamicCardPath = state.dynamicHomeCardPath.takeIf { it.isNotEmpty() && !dynamicCardFailed }
-    val staticHeroFile = state.homeCardImagePath.takeIf { it.isNotEmpty() }?.let(::File)?.takeIf { it.isFile }
+    val staticHeroFile = remember(state.homeCardImagePath) {
+        state.homeCardImagePath.takeIf { it.isNotEmpty() }?.let(::File)?.takeIf { it.isFile }
+    }
+    val staticHeroRequest = remember(context, staticHeroFile) {
+        staticHeroFile?.let {
+            ImageRequest.Builder(context)
+                .data(it)
+                .crossfade(true)
+                .build()
+        }
+    }
+    val avatarRequest = remember(context, avatarFile, avatarUpdatedAt, hasCustomAvatar) {
+        if (hasCustomAvatar) {
+            ImageRequest.Builder(context)
+                .data(avatarFile)
+                .memoryCacheKey("home-avatar-$avatarUpdatedAt")
+                .diskCacheKey("home-avatar-$avatarUpdatedAt")
+                .crossfade(true)
+                .build()
+        } else {
+            null
+        }
+    }
 
     val working = state.ksuVersion != null
     val supported = state.kernelVersion.isSupported()
@@ -688,12 +761,9 @@ private fun KaoriosHeroCard(
                 }
             }
 
-            staticHeroFile != null -> {
+            staticHeroRequest != null -> {
                 AsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .data(staticHeroFile)
-                        .crossfade(true)
-                        .build(),
+                    model = staticHeroRequest,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.matchParentSize(),
@@ -704,46 +774,17 @@ private fun KaoriosHeroCard(
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(
-                                    Color(0xFF10214A),
-                                    Color(0xFF1A42AC),
-                                    Color(0xFF28559A),
-                                    Color(0xFF111827),
-                                ),
-                                start = Offset(0f, 0f),
-                                end = Offset(900f, 700f),
-                            )
-                        )
+                        .background(KaoriosTokens.HeroDefaultBaseBrush)
                 )
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    Color(0xFF8BB8F8).copy(alpha = 0.42f),
-                                    Color.Transparent,
-                                ),
-                                center = Offset(720f, 120f),
-                                radius = 560f,
-                            )
-                        )
+                        .background(KaoriosTokens.HeroDefaultGlowTopBrush)
                 )
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    Color(0xFFD7ECF4).copy(alpha = 0.24f),
-                                    Color.Transparent,
-                                ),
-                                center = Offset(120f, 540f),
-                                radius = 480f,
-                            )
-                        )
+                        .background(KaoriosTokens.HeroDefaultGlowBottomBrush)
                 )
             }
         }
@@ -773,7 +814,7 @@ private fun KaoriosHeroCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (!avatarHidden) {
-                    val avatarShape = RoundedCornerShape(KaoriosTokens.AvatarRadius.dp)
+                    val avatarShape = KaoriosTokens.AvatarShape
                     Box(
                         modifier = Modifier
                             .size(44.dp)
@@ -783,14 +824,9 @@ private fun KaoriosHeroCard(
                             .clickable(onClick = onAvatarClick),
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (hasCustomAvatar) {
+                        if (avatarRequest != null) {
                             AsyncImage(
-                                model = ImageRequest.Builder(context)
-                                    .data(avatarFile)
-                                    .memoryCacheKey("home-avatar-$avatarUpdatedAt")
-                                    .diskCacheKey("home-avatar-$avatarUpdatedAt")
-                                    .crossfade(true)
-                                    .build(),
+                                model = avatarRequest,
                                 contentDescription = stringResource(R.string.avatar_dialog_title),
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize(),

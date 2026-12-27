@@ -25,9 +25,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,8 +35,8 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -90,6 +88,7 @@ import com.sukisu.nova.ui.component.ListPopupDefaults
 import com.sukisu.nova.ui.component.ObserveAsEvents
 import com.sukisu.nova.ui.component.ScrollToTopOnChange
 import com.sukisu.nova.ui.component.SearchStatus
+import com.sukisu.nova.ui.component.bottombar.miuixSafeInsets
 import com.sukisu.nova.ui.component.dialog.rememberConfirmDialog
 import com.sukisu.nova.ui.component.dialog.rememberLoadingDialog
 import com.sukisu.nova.ui.component.miuix.AppScaffold
@@ -458,6 +457,7 @@ fun ModulePagerKaoriosMiuix(
                 }
                 FloatingActionButton(
                     modifier = Modifier
+                        .windowInsetsPadding(miuixSafeInsets().only(WindowInsetsSides.End))
                         .padding(bottom = bottomInnerPadding + 20.dp, end = 20.dp)
                         .border(0.5.dp, Color.White.copy(alpha = 0.25f), CircleShape),
                     shadowElevation = 0.dp,
@@ -513,7 +513,7 @@ fun ModulePagerKaoriosMiuix(
                 else Modifier.padding(bottom = bottomInnerPadding + 20.dp),
             )
         },
-        contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal),
+        contentWindowInsets = miuixSafeInsets().only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
         if (uiState.magiskInstalled) {
             Box(

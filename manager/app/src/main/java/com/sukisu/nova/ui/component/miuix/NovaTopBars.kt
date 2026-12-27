@@ -9,12 +9,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.sukisu.nova.ui.LocalUiMode
+import com.sukisu.nova.ui.UiMode
 import com.sukisu.nova.ui.component.bottombar.LocalRailCenterObstructionStart
 import com.sukisu.nova.ui.component.bottombar.LocalRailTitleAlpha
 import com.sukisu.nova.ui.component.bottombar.miuixSafeInsets
 import com.sukisu.nova.ui.util.LocalMiuixTopBarBackdrop
 import com.sukisu.nova.ui.util.rememberBackdropWithAppBackground
 import com.sukisu.nova.ui.util.shouldShowSplitPane
+import com.sukisu.nova.ui.util.shouldUseKaoriosNavigationRail
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
@@ -56,12 +59,14 @@ fun TopAppBar(
     actionIconPadding: Dp = TopAppBarDefaults.ActionIconPadding,
     bottomContent: @Composable () -> Unit = {},
 ) {
+    val compactBar = shouldShowSplitPane() ||
+        (LocalUiMode.current == UiMode.KaoriosMiuix && shouldUseKaoriosNavigationRail())
     GlassTopBar(
         title = title,
         modifier = modifier,
         contentModifier = contentModifier,
-        // A split pane keeps a pinned bar: there is no room for a collapsing large title.
-        expandable = !shouldShowSplitPane(),
+        // A split pane or Kaorios landscape rail keeps a pinned bar to preserve vertical space.
+        expandable = !compactBar,
         largeTitle = largeTitle,
         subtitle = subtitle,
         navigationIcon = navigationIcon,

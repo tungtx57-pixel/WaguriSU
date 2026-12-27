@@ -102,11 +102,14 @@ import com.sukisu.nova.ui.component.background.DynamicWallpaperBackground
 import com.sukisu.nova.ui.component.background.DynamicWallpaperFit
 import com.sukisu.nova.ui.component.background.DynamicWallpaperTransform
 import com.sukisu.nova.ui.component.bottombar.BottomBar
+import com.sukisu.nova.ui.component.bottombar.KaoriosRailPageHost
 import com.sukisu.nova.ui.component.bottombar.MainPagerState
 import com.sukisu.nova.ui.component.bottombar.NavigationBadgeState
+import com.sukisu.nova.ui.component.bottombar.NavigationRailKaoriosMiuix
 import com.sukisu.nova.ui.component.bottombar.NavigationRailMaterial
 import com.sukisu.nova.ui.component.bottombar.NavigationRailMiuix
 import com.sukisu.nova.ui.component.bottombar.WithMiuixPageRailInsets
+import com.sukisu.nova.ui.component.bottombar.rememberKaoriosNavigationRailState
 import com.sukisu.nova.ui.component.bottombar.rememberMiuixNavigationRailState
 import com.sukisu.nova.ui.component.dialog.GlassModalFocusHost
 import com.sukisu.nova.ui.component.miuix.GlassMenuHost
@@ -814,8 +817,12 @@ fun MainScreen(
     val enableFloatingBottomBar = LocalEnableFloatingBottomBar.current
     val enableFloatingBottomBarBlur = LocalEnableFloatingBottomBarBlur.current
     val useNavigationRail = useNavigationRail(enableFloatingBottomBar)
-    val railMode = LocalUiMode.current.isMiuixFamily && Natives.isFullFeatured()
-    val glassRailState = if (useNavigationRail && railMode) rememberMiuixNavigationRailState() else null
+    val glassRailState = when {
+        !useNavigationRail || !Natives.isFullFeatured() -> null
+        LocalUiMode.current == UiMode.KaoriosMiuix -> rememberKaoriosNavigationRailState()
+        LocalUiMode.current == UiMode.Miuix -> rememberMiuixNavigationRailState()
+        else -> null
+    }
     val materialRailState = if (useNavigationRail && LocalUiMode.current == UiMode.Material && Natives.isFullFeatured()) {
         rememberMaterialNavigationRailState()
     } else {
@@ -1019,7 +1026,11 @@ fun MainScreen(
                     containerColor = if (hasCustomBackground) Color.Transparent else MiuixTheme.colorScheme.surface
                 ) { _ ->
                     if (glassRailState != null) {
-                        NavigationRailMiuix(navigationBadge, glassRailState) { pagerContent(navBarBottomPadding) }
+                        if (uiMode == UiMode.KaoriosMiuix) {
+                            NavigationRailKaoriosMiuix(navigationBadge, glassRailState) { pagerContent(navBarBottomPadding) }
+                        } else {
+                            NavigationRailMiuix(navigationBadge, glassRailState) { pagerContent(navBarBottomPadding) }
+                        }
                     } else {
                         Box(
                             modifier = Modifier.consumeWindowInsets(startInsets)
@@ -1083,7 +1094,8 @@ private fun MainPagerPage(
     // Update preloaded pages at rest, before the next swipe can expose their old layout.
     val shouldFreeze = remember(freeze) { { freeze.value } }
     when (uiMode) {
-        UiMode.Miuix, UiMode.KaoriosMiuix -> WithMiuixPageRailInsets(shouldFreeze, content)
+        UiMode.Miuix -> WithMiuixPageRailInsets(shouldFreeze, content)
+        UiMode.KaoriosMiuix -> KaoriosRailPageHost(shouldFreeze, content)
         UiMode.Material -> Box(remember(shouldFreeze) { Modifier.keepPageWidthWhileFrozen(shouldFreeze) }) { content() }
     }
 }
