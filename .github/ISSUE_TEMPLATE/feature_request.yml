@@ -1,12 +1,12 @@
 name: Feature Request
-description: "Suggest an idea for this project"
+description: "Suggest an idea for WaguriSU"
 title: "[Feature]"
 labels: "feature"
 body:
   - type: markdown
     id: feature-info
     attributes:
-      value: "## Feature Infomation"
+      value: "## Feature Information"
   - type: textarea
     id: feature-main
     validations:
@@ -36,4 +36,3 @@ body:
     attributes:
       label: "Additional context"
       description: "Add any other context or screenshots about the feature request here."
-

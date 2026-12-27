@@ -1,7 +1,7 @@
 # Reporting Security Issues
 
-The KernelSU team and community take security bugs in KernelSU seriously. We appreciate your efforts to responsibly disclose your findings, and will make every effort to acknowledge your contributions.
+The WaguriSU maintainer takes security issues seriously. We appreciate responsible disclosure of any vulnerabilities affecting WaguriSU.
 
-To report a security issue, please use the GitHub Security Advisory ["Report a Vulnerability"](https://github.com/tiann/KernelSU/security/advisories/new) tab, or you can mailto [weishu](mailto:twsxtd@gmail.com) directly.
+To report a security issue in WaguriSU, please use the GitHub Security Advisory ["Report a Vulnerability"](https://github.com/tungtx57-pixel/WaguriSU/security/advisories/new) tab on this repository.
 
-The KernelSU team will send a response indicating the next steps in handling your report. After the initial reply to your report, the security team will keep you informed of the progress towards a fix and full announcement, and may ask for additional information or guidance.
+If the issue originates in upstream kernel code shared with [KernelSU](https://github.com/tiann/KernelSU) or **SukiSU-Nova**, please consider reporting it upstream as well.
