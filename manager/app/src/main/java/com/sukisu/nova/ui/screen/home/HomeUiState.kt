@@ -195,4 +195,5 @@ data class HomeActions(
     val onOpenAi: () -> Unit = {},
     val onOpenThemeStore: () -> Unit = {},
     val onOpenTerminal: () -> Unit = {},
+    val onOpenFileManager: () -> Unit = {},
 )

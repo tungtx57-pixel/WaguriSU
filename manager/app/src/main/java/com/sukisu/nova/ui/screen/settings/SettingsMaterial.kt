@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.DeveloperMode
 import androidx.compose.material.icons.filled.DisplaySettings
 import androidx.compose.material.icons.filled.Fence
 import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LayersClear
 import androidx.compose.material.icons.filled.Memory
@@ -595,6 +596,26 @@ fun SettingPagerMaterial(
                                 IconTile(
                                     Icons.Filled.Terminal,
                                     terminalTitle,
+                                )
+                            },
+                            trailingContent = {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    null,
+                                )
+                            },
+                        )
+                    },
+                    {
+                        val fmTitle = stringResource(R.string.fm_title)
+                        SegmentedListItem(
+                            onClick = actions.onOpenFileManager,
+                            headlineContent = { Text(fmTitle) },
+                            supportingContent = { Text(stringResource(R.string.fm_summary)) },
+                            leadingContent = {
+                                IconTile(
+                                    Icons.Rounded.FolderOpen,
+                                    fmTitle,
                                 )
                             },
                             trailingContent = {

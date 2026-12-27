@@ -100,7 +100,8 @@ fun ToolsScreen() {
         onRestoreAllowlist = {
             restoreLauncher.launch(arrayOf("*/*"))
         },
-        onOpenTerminal = { navigator.push(Route.Terminal) },
+        onOpenTerminal = { navigator.push(Route.Terminal()) },
+        onOpenFileManager = { navigator.push(Route.FileManager) },
     )
 
     val state = ToolsUiState(

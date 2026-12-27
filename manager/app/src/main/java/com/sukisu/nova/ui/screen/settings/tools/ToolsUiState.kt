@@ -15,6 +15,7 @@ data class ToolsActions(
     val onBackupAllowlist: () -> Unit = {},
     val onRestoreAllowlist: () -> Unit = {},
     val onOpenTerminal: () -> Unit = {},
+    val onOpenFileManager: () -> Unit = {},
 )
 
 @Immutable

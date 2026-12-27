@@ -81,16 +81,30 @@ class TerminalViewModel : ViewModel() {
     private var historyCursor = -1
     private var draftInput = ""
 
+    @Volatile
+    private var hasStarted = false
+
     init {
         startFlushLoop()
+    }
+
+    fun ensureStarted(initialDir: String? = null) {
+        if (hasStarted) return
+        hasStarted = true
+        val cleanedDir = initialDir?.trim()?.takeIf { it.startsWith("/") }
         viewModelScope.launch {
             val hasRoot = withContext(Dispatchers.IO) {
                 runCatching { rootAvailable() }.getOrDefault(false)
             }
+            val startDir = when {
+                cleanedDir != null && (hasRoot || java.io.File(cleanedDir).canRead()) -> cleanedDir
+                hasRoot -> "/"
+                else -> ksuApp.filesDir.absolutePath
+            }
             startSessionLocked(
                 wantRoot = hasRoot,
                 reason = StartReason.INITIAL,
-                preferredDir = if (hasRoot) "/" else ksuApp.filesDir.absolutePath,
+                preferredDir = startDir,
             )
         }
     }

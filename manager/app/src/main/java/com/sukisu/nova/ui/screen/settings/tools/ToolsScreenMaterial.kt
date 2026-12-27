@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Security
@@ -67,7 +68,10 @@ fun ToolsMaterial(
             contentPadding = innerPadding,
         ) {
             item {
-                TerminalSectionMaterial(onOpenTerminal = actions.onOpenTerminal)
+                TerminalSectionMaterial(
+                    onOpenTerminal = actions.onOpenTerminal,
+                    onOpenFileManager = actions.onOpenFileManager,
+                )
 
                 KsuIsValid {
                     SelinuxToggleSectionMaterial(
@@ -89,26 +93,46 @@ fun ToolsMaterial(
 @Composable
 private fun TerminalSectionMaterial(
     onOpenTerminal: () -> Unit,
+    onOpenFileManager: () -> Unit,
 ) {
     SegmentedColumn(
         modifier = Modifier.padding(top = 12.dp),
-        content = listOf({
-            val terminalTitle = stringResource(R.string.terminal_title)
-            SegmentedListItem(
-                headlineContent = { Text(terminalTitle) },
-                supportingContent = { Text(stringResource(R.string.terminal_summary)) },
-                leadingContent = {
-                    IconTile(Icons.Rounded.Terminal, terminalTitle)
-                },
-                trailingContent = {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                    )
-                },
-                onClick = onOpenTerminal,
-            )
-        })
+        content = listOf(
+            {
+                val terminalTitle = stringResource(R.string.terminal_title)
+                SegmentedListItem(
+                    headlineContent = { Text(terminalTitle) },
+                    supportingContent = { Text(stringResource(R.string.terminal_summary)) },
+                    leadingContent = {
+                        IconTile(Icons.Rounded.Terminal, terminalTitle)
+                    },
+                    trailingContent = {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                        )
+                    },
+                    onClick = onOpenTerminal,
+                )
+            },
+            {
+                val fmTitle = stringResource(R.string.fm_title)
+                SegmentedListItem(
+                    headlineContent = { Text(fmTitle) },
+                    supportingContent = { Text(stringResource(R.string.fm_summary)) },
+                    leadingContent = {
+                        IconTile(Icons.Rounded.FolderOpen, fmTitle)
+                    },
+                    trailingContent = {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                        )
+                    },
+                    onClick = onOpenFileManager,
+                )
+            },
+        ),
     )
 }
 
