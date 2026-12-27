@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 import com.sukisu.nova.ui.LocalUiMode
 import com.sukisu.nova.ui.UiMode
 import com.sukisu.nova.ui.util.shouldShowSplitPane
+import com.sukisu.nova.ui.util.shouldUseKaoriosNavigationRail
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.utils.springAnimateToPage
@@ -110,7 +111,11 @@ internal fun badgeFor(index: Int, state: NavigationBadgeState): NavBadge? = when
 
 @Composable
 fun useNavigationRail(enableFloatingBottomBar: Boolean): Boolean {
-    return shouldShowSplitPane() && !(LocalUiMode.current == UiMode.Miuix && enableFloatingBottomBar)
+    return when (LocalUiMode.current) {
+        UiMode.KaoriosMiuix -> shouldUseKaoriosNavigationRail()
+        UiMode.Miuix -> shouldShowSplitPane() && !enableFloatingBottomBar
+        UiMode.Material -> shouldShowSplitPane()
+    }
 }
 
 @Composable

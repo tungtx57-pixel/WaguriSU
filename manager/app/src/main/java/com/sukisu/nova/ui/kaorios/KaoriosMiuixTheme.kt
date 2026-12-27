@@ -2,12 +2,15 @@ package com.sukisu.nova.ui.kaorios
 
 import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowInsetsControllerCompat
 import com.sukisu.nova.ui.theme.AppSettings
 import com.sukisu.nova.ui.theme.LocalBackgroundImagePath
@@ -58,6 +61,35 @@ object KaoriosTokens {
         1.0f to Color.Black.copy(alpha = 0.58f),
     )
 
+    val HeroDefaultBaseBrush = Brush.linearGradient(
+        colors = listOf(
+            Color(0xFF10214A),
+            Color(0xFF1A42AC),
+            Color(0xFF28559A),
+            Color(0xFF111827),
+        ),
+        start = Offset(0f, 0f),
+        end = Offset(900f, 700f),
+    )
+
+    val HeroDefaultGlowTopBrush = Brush.radialGradient(
+        colors = listOf(
+            Color(0xFF8BB8F8).copy(alpha = 0.42f),
+            Color.Transparent,
+        ),
+        center = Offset(720f, 120f),
+        radius = 560f,
+    )
+
+    val HeroDefaultGlowBottomBrush = Brush.radialGradient(
+        colors = listOf(
+            Color(0xFFD7ECF4).copy(alpha = 0.24f),
+            Color.Transparent,
+        ),
+        center = Offset(120f, 540f),
+        radius = 480f,
+    )
+
     val CardRadius = 20
     val AvatarRadius = 13
     val TabTrackRadius = 14
@@ -65,6 +97,9 @@ object KaoriosTokens {
     val GridSpacing = 12
     val HeroMinHeight = 204
     val TileMinHeight = 92
+
+    val CardShape = RoundedCornerShape(CardRadius.dp)
+    val AvatarShape = RoundedCornerShape(AvatarRadius.dp)
 }
 
 @Composable

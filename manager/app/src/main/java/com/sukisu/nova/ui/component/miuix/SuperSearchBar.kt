@@ -67,6 +67,8 @@ import androidx.compose.ui.zIndex
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import com.sukisu.nova.ui.LocalUiMode
+import com.sukisu.nova.ui.UiMode
 import com.sukisu.nova.ui.component.SearchStatus
 import com.sukisu.nova.ui.theme.LocalBackgroundImagePath
 import com.sukisu.nova.ui.theme.LocalCardBackgroundAlpha
@@ -125,9 +127,14 @@ fun SearchStatus.SearchPager(
 ) {
     val searchStatus = this
     val systemBarsPadding = WindowInsets.systemBars.asPaddingValues().calculateTopPadding()
+    val railSearchClearance = if (LocalUiMode.current == UiMode.KaoriosMiuix && !searchStatus.isCollapsed()) {
+        LocalSearchTopPadding.current()
+    } else {
+        0.dp
+    }
     val topPadding by animateDpAsState(
         targetValue = if (searchStatus.shouldExpand()) {
-            systemBarsPadding + 5.dp
+            systemBarsPadding + 5.dp + railSearchClearance
         } else {
             max(searchStatus.offsetY, 0.dp)
         },
