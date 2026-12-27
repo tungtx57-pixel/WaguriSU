@@ -142,6 +142,7 @@ fun HomePager(
         onReleaseUpdateClick = { startUpdate(false) },
         onOpenVersionSpoof = { navigator.push(Route.VersionSpoof) },
         onOpenAi = { navigator.push(Route.AiAssistant) },
+        onOpenTerminal = { navigator.push(Route.Terminal) },
         onOpenThemeStore = {
             themeStoreConfirmDialog.showConfirm(
                 title = themeStoreTitle,

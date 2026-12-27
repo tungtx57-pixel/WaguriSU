@@ -10,10 +10,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import com.sukisu.nova.ui.component.material.LargeFlexibleTopAppBar
@@ -64,6 +67,8 @@ fun ToolsMaterial(
             contentPadding = innerPadding,
         ) {
             item {
+                TerminalSectionMaterial(onOpenTerminal = actions.onOpenTerminal)
+
                 KsuIsValid {
                     SelinuxToggleSectionMaterial(
                         selinuxEnforcing = state.selinuxEnforcing,
@@ -79,6 +84,32 @@ fun ToolsMaterial(
             }
         }
     }
+}
+
+@Composable
+private fun TerminalSectionMaterial(
+    onOpenTerminal: () -> Unit,
+) {
+    SegmentedColumn(
+        modifier = Modifier.padding(top = 12.dp),
+        content = listOf({
+            val terminalTitle = stringResource(R.string.terminal_title)
+            SegmentedListItem(
+                headlineContent = { Text(terminalTitle) },
+                supportingContent = { Text(stringResource(R.string.terminal_summary)) },
+                leadingContent = {
+                    IconTile(Icons.Rounded.Terminal, terminalTitle)
+                },
+                trailingContent = {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                    )
+                },
+                onClick = onOpenTerminal,
+            )
+        })
+    )
 }
 
 @Composable

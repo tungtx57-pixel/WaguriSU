@@ -1806,4 +1806,33 @@
     <string name="dynamic_wallpaper_frame_rate_auto">原始</string>
     <string name="dynamic_wallpaper_playback_speed">播放速度</string>
     <string name="dynamic_wallpaper_playback_scope">對所有動態桌布生效</string>
+
+    <string name="terminal_title">終端機</string>
+    <string name="terminal_summary">執行 Shell 指令，支援開關 Root 權限</string>
+    <string name="terminal_root_switch_title">Root 權限</string>
+    <string name="terminal_root_mode_badge">ROOT</string>
+    <string name="terminal_user_mode_badge">一般</string>
+    <string name="terminal_switching_shell">正在切換 Shell…</string>
+    <string name="terminal_switched_root">已切換至 ROOT Shell (uid=%1$d)</string>
+    <string name="terminal_switched_user">已切換至非 Root Shell (%1$s, uid=%2$d)</string>
+    <string name="terminal_root_unavailable">無法取得 Root 權限，維持非 Root Shell</string>
+    <string name="terminal_session_ready_root">WaguriSU 終端機 · ROOT Shell (uid=%1$d)</string>
+    <string name="terminal_session_ready_user">WaguriSU 終端機 · 非 Root Shell (%1$s, uid=%2$d)</string>
+    <string name="terminal_session_exited">Shell 已退出（結束碼 %1$d），正在重啟…</string>
+    <string name="terminal_session_restarted">工作階段已重啟</string>
+    <string name="terminal_input_hint">輸入指令…</string>
+    <string name="terminal_stdin_hint">向執行中的程序傳送輸入…</string>
+    <string name="terminal_action_run">執行</string>
+    <string name="terminal_action_stop">停止</string>
+    <string name="terminal_action_clear">清除畫面</string>
+    <string name="terminal_action_copy">複製輸出</string>
+    <string name="terminal_action_restart">重啟工作階段</string>
+    <string name="terminal_copied">已複製輸出至剪貼簿</string>
+    <string name="terminal_line_copied">已複製該行</string>
+    <string name="terminal_nothing_to_copy">沒有可複製的內容</string>
+    <string name="terminal_exit_code">[結束碼 %1$d]</string>
+    <string name="terminal_interrupted">^C（已中斷）</string>
+    <string name="terminal_history_prev">上一則指令</string>
+    <string name="terminal_history_next">下一則指令</string>
+    <string name="terminal_empty_hint">切換上方 Root 開關可在 # root 與 $ 一般 Shell 間切換。</string>
 </resources>

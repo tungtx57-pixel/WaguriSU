@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -768,6 +769,20 @@ fun SettingPagerKaoriosMiuix(
                     ) {
                         KaoriosSectionTitle(stringResource(R.string.kaorios_settings_about))
                         KaoriosCard(modifier = Modifier.fillMaxWidth()) {
+                            val terminalTitle = stringResource(R.string.terminal_title)
+                            ArrowPreference(
+                                title = terminalTitle,
+                                summary = stringResource(R.string.terminal_summary),
+                                startAction = {
+                                    Icon(
+                                        Icons.Rounded.Terminal,
+                                        modifier = Modifier.padding(end = 6.dp),
+                                        contentDescription = terminalTitle,
+                                        tint = accent,
+                                    )
+                                },
+                                onClick = actions.onOpenTerminal,
+                            )
                             ArrowPreference(
                                 title = customText(CustomTextKey.SETTING_SEND_LOG),
                                 startAction = {

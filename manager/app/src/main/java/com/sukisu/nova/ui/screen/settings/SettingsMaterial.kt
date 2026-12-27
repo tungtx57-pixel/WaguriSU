@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -584,6 +585,26 @@ fun SettingPagerMaterial(
             SegmentedColumn(
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp),
                 content = listOf(
+                    {
+                        val terminalTitle = stringResource(R.string.terminal_title)
+                        SegmentedListItem(
+                            onClick = actions.onOpenTerminal,
+                            headlineContent = { Text(terminalTitle) },
+                            supportingContent = { Text(stringResource(R.string.terminal_summary)) },
+                            leadingContent = {
+                                IconTile(
+                                    Icons.Filled.Terminal,
+                                    terminalTitle,
+                                )
+                            },
+                            trailingContent = {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    null,
+                                )
+                            },
+                        )
+                    },
                     {
                         SegmentedListItem(
                             onClick = { showBottomSheet = true },

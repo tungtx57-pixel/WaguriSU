@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
@@ -126,7 +127,13 @@ fun HomePagerMaterial(
 
     ExpressiveScaffold(
         containerColor = if (hasCustomBackground) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
-        topBar = { TopBar(scrollBehavior = scrollBehavior, onOpenThemeStore = actions.onOpenThemeStore) },
+        topBar = {
+            TopBar(
+                scrollBehavior = scrollBehavior,
+                onOpenThemeStore = actions.onOpenThemeStore,
+                onOpenTerminal = actions.onOpenTerminal,
+            )
+        },
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
     ) { innerPadding ->
         Column(
@@ -343,6 +350,7 @@ private fun UpdateProgressCard(state: HomeUiState) {
 private fun TopBar(
     scrollBehavior: TopAppBarScrollBehavior? = null,
     onOpenThemeStore: () -> Unit = {},
+    onOpenTerminal: () -> Unit = {},
 ) {
     val displayTitle = customText(CustomTextKey.HOME_TITLE)
     LargeFlexibleTopAppBar(
@@ -361,7 +369,15 @@ private fun TopBar(
                 )
             }
         },
-        actions = { RebootListPopup() },
+        actions = {
+            IconButton(onClick = onOpenTerminal) {
+                Icon(
+                    imageVector = Icons.Rounded.Terminal,
+                    contentDescription = stringResource(R.string.terminal_title),
+                )
+            }
+            RebootListPopup()
+        },
         colors = expressiveTopAppBarColors(),
         windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
         scrollBehavior = scrollBehavior

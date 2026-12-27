@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -243,6 +244,13 @@ fun HomePagerKaoriosMiuix(
                         }
                     },
                     actions = {
+                        GlassIconButton(onClick = actions.onOpenTerminal) {
+                            Icon(
+                                imageVector = Icons.Rounded.Terminal,
+                                contentDescription = stringResource(R.string.terminal_title),
+                                tint = colorScheme.onBackground,
+                            )
+                        }
                         GlassIconButton(onClick = { showAvatarDialog = true }) {
                             Icon(
                                 imageVector = Icons.Rounded.AccountCircle,

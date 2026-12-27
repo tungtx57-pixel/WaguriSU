@@ -15,6 +15,7 @@ import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -27,9 +28,13 @@ import com.sukisu.nova.ui.util.CustomTextKey
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.sukisu.nova.R
+import com.sukisu.nova.ui.LocalUiMode
+import com.sukisu.nova.ui.UiMode
 import com.sukisu.nova.ui.component.KsuIsValid
 import com.sukisu.nova.ui.component.miuix.AppCard
 import com.sukisu.nova.ui.component.miuix.AppScaffold
+import com.sukisu.nova.ui.kaorios.KaoriosCard
+import com.sukisu.nova.ui.kaorios.kaoriosAccentColor
 import com.sukisu.nova.ui.theme.LocalBackgroundImagePath
 import com.sukisu.nova.ui.theme.LocalEnableBlur
 import com.sukisu.nova.ui.util.BlurredBar
@@ -99,6 +104,8 @@ fun ToolsMiuix(
             overscrollEffect = null,
         ) {
             item {
+                TerminalSectionMiuix(onOpenTerminal = actions.onOpenTerminal)
+
                 KsuIsValid {
                     SelinuxToggleSectionMiuix(
                         selinuxEnforcing = state.selinuxEnforcing,
@@ -112,6 +119,50 @@ fun ToolsMiuix(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun TerminalSectionMiuix(
+    onOpenTerminal: () -> Unit,
+) {
+    val isKaorios = LocalUiMode.current == UiMode.KaoriosMiuix
+    val terminalTitle = stringResource(R.string.terminal_title)
+    val terminalSummary = stringResource(R.string.terminal_summary)
+    val iconTint = if (isKaorios) kaoriosAccentColor() else colorScheme.onBackground
+
+    val rowContent: @Composable () -> Unit = {
+        ArrowPreference(
+            title = terminalTitle,
+            summary = terminalSummary,
+            startAction = {
+                Icon(
+                    imageVector = Icons.Rounded.Terminal,
+                    modifier = Modifier.padding(end = 6.dp),
+                    contentDescription = terminalTitle,
+                    tint = iconTint,
+                )
+            },
+            onClick = onOpenTerminal,
+        )
+    }
+
+    if (isKaorios) {
+        KaoriosCard(
+            modifier = Modifier
+                .padding(top = 12.dp)
+                .fillMaxWidth(),
+        ) {
+            rowContent()
+        }
+    } else {
+        AppCard(
+            modifier = Modifier
+                .padding(top = 12.dp)
+                .fillMaxWidth(),
+        ) {
+            rowContent()
         }
     }
 }
