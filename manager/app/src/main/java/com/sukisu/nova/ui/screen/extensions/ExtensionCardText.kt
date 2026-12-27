@@ -59,7 +59,7 @@ internal fun ExtensionStatusRow(
             lifecycleStyle = MaterialTheme.typography.labelSmall
             lifecycleColor = MaterialTheme.colorScheme.onSurfaceVariant
         }
-        UiMode.Miuix -> {
+        UiMode.Miuix, UiMode.KaoriosMiuix -> {
             lifecycleStyle = MiuixTheme.textStyles.footnote1
             lifecycleColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
         }
@@ -85,7 +85,7 @@ internal fun ExtensionStatusRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                UiMode.Miuix -> MiuixText(
+                UiMode.Miuix, UiMode.KaoriosMiuix -> MiuixText(
                     text = lifecycle,
                     modifier = Modifier.weight(1f, fill = false),
                     style = lifecycleStyle,
@@ -111,7 +111,7 @@ private fun statusTagColors(pill: ExtensionPill): Pair<Color, Color> =
                 ExtensionPill.Supported -> secondaryContainer to onSecondaryContainer
             }
         }
-        UiMode.Miuix -> with(MiuixTheme.colorScheme) {
+        UiMode.Miuix, UiMode.KaoriosMiuix -> with(MiuixTheme.colorScheme) {
             when (pill) {
                 ExtensionPill.Unsupported -> errorContainer to onErrorContainer
                 ExtensionPill.Forced,

@@ -81,7 +81,7 @@ fun CpuSpoofScreen() {
     )
     val state = CpuSpoofState(currentInfo = currentInfo, loading = loading, busy = busy)
     when (LocalUiMode.current) {
-        UiMode.Miuix -> CpuSpoofMiuix(state, actions)
+        UiMode.Miuix, UiMode.KaoriosMiuix -> CpuSpoofMiuix(state, actions)
         UiMode.Material -> CpuSpoofMaterial(state, actions)
     }
 }

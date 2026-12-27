@@ -32,7 +32,7 @@ fun TemplateEditorScreen(template: TemplateViewModel.TemplateInfo, readOnly: Boo
     val scope = rememberCoroutineScope()
     val uiMode = LocalUiMode.current
     val isCreation = template.id.isBlank()
-    val autoSave = uiMode == UiMode.Miuix && !isCreation
+    val autoSave = uiMode.isMiuixFamily && !isCreation
 
     var currentTemplate by rememberSaveable { mutableStateOf(template) }
     var idErrorHint by remember { mutableStateOf("") }
@@ -92,7 +92,7 @@ fun TemplateEditorScreen(template: TemplateViewModel.TemplateInfo, readOnly: Boo
         val snapshot = currentTemplate
         scope.launch {
             try {
-                if (uiMode == UiMode.Miuix) {
+                if (uiMode.isMiuixFamily) {
                     val checkResult = withContext(Dispatchers.IO) { idCheck(snapshot.id) }
                     when (checkResult) {
                         1 -> {
@@ -180,7 +180,7 @@ fun TemplateEditorScreen(template: TemplateViewModel.TemplateInfo, readOnly: Boo
     )
 
     when (uiMode) {
-        UiMode.Miuix -> TemplateEditorScreenMiuix(
+        UiMode.Miuix, UiMode.KaoriosMiuix -> TemplateEditorScreenMiuix(
             state = uiState,
             actions = actions,
         )

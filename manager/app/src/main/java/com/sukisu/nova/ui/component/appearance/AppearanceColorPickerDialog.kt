@@ -82,7 +82,7 @@ fun AppearanceColorPickerDialog(
 ) {
     if (!show) return
 
-    val miuix = LocalUiMode.current == UiMode.Miuix
+    val miuix = LocalUiMode.current.isMiuixFamily
     val initialArgb = initialColor.toArgb()
     val initialHsv = FloatArray(3).also { AndroidColor.colorToHSV(initialArgb, it) }
 

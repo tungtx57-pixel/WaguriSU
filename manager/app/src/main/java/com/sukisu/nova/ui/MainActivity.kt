@@ -296,7 +296,7 @@ class MainActivity : ComponentActivity() {
             // (see frameBackdropActive below), not through this capture.
             val shaderSupported = isRuntimeShaderSupported()
             val barGlassCaptureNeeded = progressiveBlurActive ||
-                (uiMode == UiMode.Miuix && (uiState.enableBlur || (uiState.enableFloatingBottomBar && shaderSupported))) ||
+                (uiMode.isMiuixFamily && (uiState.enableBlur || ((uiState.enableFloatingBottomBar || uiMode == UiMode.KaoriosMiuix) && shaderSupported))) ||
                 (uiMode == UiMode.Material && uiState.enableFloatingBottomBarBlur && shaderSupported)
             val captureAppBackground = uiState.customBackgroundUri.isNotEmpty() &&
                 !hasDynamicWallpaper &&
@@ -750,7 +750,7 @@ class MainActivity : ComponentActivity() {
                                 IntentDispatcher(intentChannel = intentChannel)
                             }
 
-                            UiMode.Miuix -> {
+                            UiMode.Miuix, UiMode.KaoriosMiuix -> {
                                 // Glass dialogs, menus and search sample the page they cover; the
                                 // capture has to wrap the navigation host or the frost is empty.
                                 val pageBackdrop = rememberBlurBackdrop(uiState.enableBlur)
@@ -814,7 +814,7 @@ fun MainScreen(
     val enableFloatingBottomBar = LocalEnableFloatingBottomBar.current
     val enableFloatingBottomBarBlur = LocalEnableFloatingBottomBarBlur.current
     val useNavigationRail = useNavigationRail(enableFloatingBottomBar)
-    val railMode = LocalUiMode.current == UiMode.Miuix && Natives.isFullFeatured()
+    val railMode = LocalUiMode.current.isMiuixFamily && Natives.isFullFeatured()
     val glassRailState = if (useNavigationRail && railMode) rememberMiuixNavigationRailState() else null
     val materialRailState = if (useNavigationRail && LocalUiMode.current == UiMode.Material && Natives.isFullFeatured()) {
         rememberMaterialNavigationRailState()
@@ -898,15 +898,16 @@ fun MainScreen(
     val cardAlpha = LocalCardBackgroundAlpha.current
     val surfaceColor = when (uiMode) {
         UiMode.Material -> MaterialTheme.colorScheme.surfaceContainer // Matches the Material page background behind the glass bar
-        UiMode.Miuix -> MiuixTheme.colorScheme.surface
+        UiMode.Miuix, UiMode.KaoriosMiuix -> MiuixTheme.colorScheme.surface
     }
+    val effectiveFloatingBottomBar = enableFloatingBottomBar || uiMode == UiMode.KaoriosMiuix
     // This backdrop only feeds the standard Miuix navigation bar. The floating bars use
     // `backdrop` for their liquid glass or progressive band, so the pager is only recorded into
     // a full-screen layer when one of those readers is active.
-    val needsStandardMiuixBarBackdrop = uiMode == UiMode.Miuix && !enableFloatingBottomBar &&
+    val needsStandardMiuixBarBackdrop = uiMode.isMiuixFamily && !effectiveFloatingBottomBar &&
         !useNavigationRail
     // The floating Miuix bar is a glass capsule too, so it needs the same page capture.
-    val needsFloatingMiuixGlass = uiMode == UiMode.Miuix && enableFloatingBottomBar &&
+    val needsFloatingMiuixGlass = uiMode.isMiuixFamily && effectiveFloatingBottomBar &&
         !useNavigationRail
     val blurBackdrop = rememberBlurBackdrop(
         enableBlur = enableBlur && (needsStandardMiuixBarBackdrop || needsFloatingMiuixGlass),
@@ -917,7 +918,7 @@ fun MainScreen(
     // bar decides the glass on the shader alone (upstream behaviour); the Material bar keeps
     // the 液态玻璃 switch, so only that mode consults it.
     val needsBottomBarBackdrop = !useNavigationRail &&
-        (uiMode == UiMode.Material || enableFloatingBottomBar) &&
+        (uiMode == UiMode.Material || effectiveFloatingBottomBar) &&
         (enableProgressiveBlur ||
             (isRuntimeShaderSupported() && (uiMode != UiMode.Material || enableFloatingBottomBarBlur)))
 
@@ -1014,7 +1015,7 @@ fun MainScreen(
                     }
                 }
 
-                UiMode.Miuix -> Scaffold(
+                UiMode.Miuix, UiMode.KaoriosMiuix -> Scaffold(
                     containerColor = if (hasCustomBackground) Color.Transparent else MiuixTheme.colorScheme.surface
                 ) { _ ->
                     if (glassRailState != null) {
@@ -1050,7 +1051,7 @@ fun MainScreen(
                     pagerContent(innerPadding.calculateBottomPadding())
                 }
 
-                UiMode.Miuix -> Scaffold(
+                UiMode.Miuix, UiMode.KaoriosMiuix -> Scaffold(
                     bottomBar = bottomBar,
                     containerColor = if (hasCustomBackground) Color.Transparent else MiuixTheme.colorScheme.surface
                 ) { innerPadding ->
@@ -1082,7 +1083,7 @@ private fun MainPagerPage(
     // Update preloaded pages at rest, before the next swipe can expose their old layout.
     val shouldFreeze = remember(freeze) { { freeze.value } }
     when (uiMode) {
-        UiMode.Miuix -> WithMiuixPageRailInsets(shouldFreeze, content)
+        UiMode.Miuix, UiMode.KaoriosMiuix -> WithMiuixPageRailInsets(shouldFreeze, content)
         UiMode.Material -> Box(remember(shouldFreeze) { Modifier.keepPageWidthWhileFrozen(shouldFreeze) }) { content() }
     }
 }

@@ -43,7 +43,7 @@ fun AddAppPathDialog(
     existingSusPaths: Set<String> = emptySet(),
 ) {
     if (!showDialog) return
-    val miuix = LocalUiMode.current == UiMode.Miuix
+    val miuix = LocalUiMode.current.isMiuixFamily
     var query by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf(emptySet<String>()) }
     val existing = remember(existingSusPaths) {

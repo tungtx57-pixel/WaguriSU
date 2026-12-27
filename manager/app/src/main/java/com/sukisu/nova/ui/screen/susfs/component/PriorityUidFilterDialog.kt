@@ -43,7 +43,7 @@ fun PriorityUidFilterDialog(
     titleRes: Int = R.string.susfs_priority_uid_filter,
 ) {
     if (!showDialog) return
-    val miuix = LocalUiMode.current == UiMode.Miuix
+    val miuix = LocalUiMode.current.isMiuixFamily
     var query by remember { mutableStateOf("") }
     var selected by remember(selectedPackages) { mutableStateOf(selectedPackages) }
     val available = remember(apps) { apps.distinctBy { it.packageName } }

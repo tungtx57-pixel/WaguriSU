@@ -142,7 +142,7 @@ fun AppIconScreen() {
     )
 
     when (LocalUiMode.current) {
-        UiMode.Miuix -> AppIconScreenMiuix(state, actions)
+        UiMode.Miuix, UiMode.KaoriosMiuix -> AppIconScreenMiuix(state, actions)
         UiMode.Material -> AppIconScreenMaterial(state, actions)
     }
 }

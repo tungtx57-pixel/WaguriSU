@@ -92,7 +92,7 @@ fun FeatureTogglesContent(
             )
 
         }
-        UiMode.Miuix -> {
+        UiMode.Miuix, UiMode.KaoriosMiuix -> {
             AppCard(modifier = Modifier.fillMaxWidth()) {
                 SwitchPreference(
                     title = stringResource(R.string.susfs_enable_log_label),

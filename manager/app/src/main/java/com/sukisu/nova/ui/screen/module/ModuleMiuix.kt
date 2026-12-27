@@ -698,7 +698,7 @@ fun ModulePagerMiuix(
 }
 
 @Composable
-private fun ModuleShortcutDialog(
+internal fun ModuleShortcutDialog(
     show: Boolean,
     onDismissRequest: () -> Unit,
     shortcutState: ModuleShortcutState,

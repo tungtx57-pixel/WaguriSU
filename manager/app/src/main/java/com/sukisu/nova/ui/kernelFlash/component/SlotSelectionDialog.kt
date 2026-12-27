@@ -11,7 +11,7 @@ fun SlotSelectionDialog(
     onSlotSelected: (String) -> Unit,
 ) {
     when (LocalUiMode.current) {
-        UiMode.Miuix -> SlotSelectionDialogMiuix(
+        UiMode.Miuix, UiMode.KaoriosMiuix -> SlotSelectionDialogMiuix(
             show = show,
             onDismiss = onDismiss,
             onSlotSelected = onSlotSelected

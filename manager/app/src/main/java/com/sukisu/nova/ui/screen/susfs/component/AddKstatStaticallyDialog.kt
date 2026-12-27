@@ -15,7 +15,7 @@ fun AddKstatStaticallyDialog(
     initialConfig: String = ""
 ) {
     when (LocalUiMode.current) {
-        UiMode.Miuix -> AddKstatStaticallyDialogMiuix(
+        UiMode.Miuix, UiMode.KaoriosMiuix -> AddKstatStaticallyDialogMiuix(
             showDialog = showDialog,
             onDismiss = onDismiss,
             onConfirm = onConfirm,

@@ -35,7 +35,7 @@ fun SuSFSScreen(tab: String? = null) {
         SuSFSTabContent(state, viewModel)
     }
     when (LocalUiMode.current) {
-        UiMode.Miuix -> SuSFSMiuix(state, viewModel::setSelectedTab, onBack, content)
+        UiMode.Miuix, UiMode.KaoriosMiuix -> SuSFSMiuix(state, viewModel::setSelectedTab, onBack, content)
         UiMode.Material -> SuSFSMaterial(state, viewModel::setSelectedTab, onBack, content)
     }
 }

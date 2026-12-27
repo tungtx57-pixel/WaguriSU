@@ -107,7 +107,7 @@ fun ToolsScreen() {
     )
 
     when (LocalUiMode.current) {
-        UiMode.Miuix -> ToolsMiuix(
+        UiMode.Miuix, UiMode.KaoriosMiuix -> ToolsMiuix(
             state = state,
             actions = actions
         )

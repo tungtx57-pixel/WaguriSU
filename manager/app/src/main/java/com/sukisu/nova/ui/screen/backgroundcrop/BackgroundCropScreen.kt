@@ -305,7 +305,7 @@ fun BackgroundCropScreen(sourcePath: String) {
     )
 
     when (LocalUiMode.current) {
-        UiMode.Miuix -> BackgroundCropScreenMiuix(state, actions, controller)
+        UiMode.Miuix, UiMode.KaoriosMiuix -> BackgroundCropScreenMiuix(state, actions, controller)
         UiMode.Material -> BackgroundCropScreenMaterial(state, actions, controller)
     }
 }

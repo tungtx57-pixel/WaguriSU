@@ -90,7 +90,7 @@ fun SettingPager(
         onOpenTheme = { navigator.push(Route.ColorPalette()) },
         onOpenThemeStore = { navigator.push(Route.ThemeStore()) },
         onSetUiModeIndex = { index ->
-            viewModel.setUiMode(if (index == 0) UiMode.Miuix.value else UiMode.Material.value)
+            viewModel.setUiMode(UiMode.entries.getOrElse(index) { UiMode.Miuix }.value)
         },
         onOpenProfileTemplate = { navigator.push(Route.AppProfileTemplate) },
         onSetLanguage = { tag -> viewModel.setLanguage(context, tag) },
@@ -119,6 +119,10 @@ fun SettingPager(
         onOpenSusfsConfig = { navigator.push(Route.SuSFS()) },
         onOpenExtensions = { navigator.push(Route.Extensions) },
         onOpenBuiltinZygisk = { navigator.push(Route.BuiltinZygisk) },
+        onAvatarChanged = viewModel::setAvatarUpdatedAt,
+        onSetAvatarIconHidden = viewModel::setAvatarIconHidden,
+        onSetTelegramAvatarUsername = viewModel::setTelegramAvatarUsername,
+        onSetCustomDeviceName = viewModel::setCustomDeviceName,
     )
 
     if (showBuiltinZygiskRecommendDialog) {
@@ -133,6 +137,13 @@ fun SettingPager(
 
     when (LocalUiMode.current) {
         UiMode.Miuix -> SettingPagerMiuix(
+            uiState = uiState,
+            actions = actions,
+            bottomInnerPadding = bottomInnerPadding,
+            sectionRequest = sectionRequest,
+            onSectionConsumed = { token -> mainViewModel.consumePageRequest(token) },
+        )
+        UiMode.KaoriosMiuix -> SettingPagerKaoriosMiuix(
             uiState = uiState,
             actions = actions,
             bottomInnerPadding = bottomInnerPadding,
@@ -163,7 +174,7 @@ private fun BuiltinZygiskRecommendDialog(
     val cancelLabel = stringResource(R.string.cancel)
 
     when (LocalUiMode.current) {
-        UiMode.Miuix -> OverlayDialog(
+        UiMode.Miuix, UiMode.KaoriosMiuix -> OverlayDialog(
             show = true,
             title = title,
             summary = message,

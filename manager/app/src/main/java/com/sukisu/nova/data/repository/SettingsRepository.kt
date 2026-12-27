@@ -53,6 +53,10 @@ interface SettingsRepository {
     var interactionSectionExpanded: Boolean
     var detailsSectionExpanded: Boolean
     var customHomeTitle: String
+    var customAvatarUpdatedAt: Long
+    var avatarIconHidden: Boolean
+    var telegramAvatarUsername: String
+    var customDeviceName: String
     var customTexts: Map<String, String>
     
     var themeStoreBaseUrl: String

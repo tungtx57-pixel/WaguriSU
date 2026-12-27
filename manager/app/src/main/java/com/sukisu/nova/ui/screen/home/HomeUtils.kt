@@ -1,7 +1,12 @@
 package com.sukisu.nova.ui.screen.home
 
+import android.app.ActivityManager
 import android.content.Context
+import android.os.Build
+import android.os.Environment
+import android.os.StatFs
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.core.content.pm.PackageInfoCompat
 import com.sukisu.nova.Natives
@@ -27,6 +32,60 @@ data class SystemInfo(
     val seccompStatus: Int,
     val zygiskImplementation: String? = null,
 )
+
+@Immutable
+data class HardwareBentoInfo(
+    val storageUsedBytes: Long = 0L,
+    val storageTotalBytes: Long = 0L,
+    val ramUsedBytes: Long = 0L,
+    val ramTotalBytes: Long = 0L,
+    val socName: String = "",
+    val cpuCores: Int = 0,
+    val primaryAbi: String = "",
+    val androidVersion: String = "",
+)
+
+fun readHardwareBentoInfo(context: Context): HardwareBentoInfo {
+    val (storageUsed, storageTotal) = runCatching {
+        val stat = StatFs(Environment.getDataDirectory().path)
+        val total = stat.totalBytes
+        val avail = stat.availableBytes
+        (total - avail).coerceAtLeast(0L) to total
+    }.getOrDefault(0L to 0L)
+
+    val (ramUsed, ramTotal) = runCatching {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val info = ActivityManager.MemoryInfo()
+        am?.getMemoryInfo(info)
+        val total = info.totalMem
+        (total - info.availMem).coerceAtLeast(0L) to total
+    }.getOrDefault(0L to 0L)
+
+    val soc = runCatching {
+        val model = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Build.SOC_MODEL.takeIf { it.isNotBlank() && !it.equals("unknown", ignoreCase = true) }
+        } else null
+        model
+            ?: Build.HARDWARE.takeIf { it.isNotBlank() && !it.equals("unknown", ignoreCase = true) }
+            ?: Build.BOARD.takeIf { it.isNotBlank() }
+            ?: "Unknown"
+    }.getOrDefault("Unknown")
+
+    val cores = runCatching { Runtime.getRuntime().availableProcessors() }.getOrDefault(0)
+    val abi = runCatching { Build.SUPPORTED_ABIS.firstOrNull().orEmpty() }.getOrDefault("")
+    val androidVersion = runCatching { Build.VERSION.RELEASE.orEmpty() }.getOrDefault("")
+
+    return HardwareBentoInfo(
+        storageUsedBytes = storageUsed,
+        storageTotalBytes = storageTotal,
+        ramUsedBytes = ramUsed,
+        ramTotalBytes = ramTotal,
+        socName = soc,
+        cpuCores = cores,
+        primaryAbi = abi,
+        androidVersion = androidVersion,
+    )
+}
 
 fun formatZygiskImplementation(
     info: ZygiskImplementationInfo,

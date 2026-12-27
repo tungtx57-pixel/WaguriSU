@@ -16,7 +16,7 @@ fun SusLoopPathsContent(
     onReset: (() -> Unit)? = null
 ) {
     when (LocalUiMode.current) {
-        UiMode.Miuix -> SusLoopPathsContentMiuix(
+        UiMode.Miuix, UiMode.KaoriosMiuix -> SusLoopPathsContentMiuix(
             susLoopPaths = susLoopPaths,
             isLoading = isLoading,
             onAddLoopPath = onAddLoopPath,

@@ -176,7 +176,7 @@ fun ColorPaletteScreen(section: String? = null, importUri: String? = null) {
     if (state.loading) return
 
     when (LocalUiMode.current) {
-        UiMode.Miuix -> ColorPaletteScreenMiuix(state, actions, section)
+        UiMode.Miuix, UiMode.KaoriosMiuix -> ColorPaletteScreenMiuix(state, actions, section)
         UiMode.Material -> ColorPaletteScreenMaterial(state, actions, section)
     }
 }

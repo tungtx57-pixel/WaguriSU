@@ -86,6 +86,12 @@ fun SuperUserPager(
             bottomInnerPadding = bottomInnerPadding,
         )
 
+        UiMode.KaoriosMiuix -> SuperUserPagerKaoriosMiuix(
+            uiState = uiState,
+            actions = actions,
+            bottomInnerPadding = bottomInnerPadding,
+        )
+
         UiMode.Material -> SuperUserPagerMaterial(
             uiState = uiState,
             actions = actions,

@@ -25,7 +25,7 @@ fun EnabledFeaturesContent(
     onRefresh: () -> Unit,
     isLoading: Boolean = false,
 ) {
-    val miuix = LocalUiMode.current == UiMode.Miuix
+    val miuix = LocalUiMode.current.isMiuixFamily
     val enabledCount = enabledFeatures.count { it.isEnabled }
     val summary = stringResource(R.string.susfs_features_summary, enabledCount, enabledFeatures.size)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {

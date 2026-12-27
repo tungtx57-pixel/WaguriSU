@@ -233,7 +233,7 @@ fun AppProfileScreen(uid: Int) {
     )
 
     when (uiMode) {
-        UiMode.Miuix -> AppProfileScreenMiuix(
+        UiMode.Miuix, UiMode.KaoriosMiuix -> AppProfileScreenMiuix(
             state = state,
             actions = actions,
         )

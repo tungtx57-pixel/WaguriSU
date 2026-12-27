@@ -170,6 +170,12 @@ fun HomePager(
             bottomInnerPadding = bottomInnerPadding,
         )
 
+        UiMode.KaoriosMiuix -> HomePagerKaoriosMiuix(
+            state = state,
+            actions = actions,
+            bottomInnerPadding = bottomInnerPadding,
+        )
+
         UiMode.Material -> HomePagerMaterial(
             state = state,
             actions = actions,
@@ -200,7 +206,7 @@ private fun HomeLoadingContent(
                 }
             }
 
-            UiMode.Miuix -> if (state.isRefreshing) {
+            UiMode.Miuix, UiMode.KaoriosMiuix -> if (state.isRefreshing) {
                 top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator()
             } else {
                 top.yukonga.miuix.kmp.basic.Text(stringResource(R.string.operation_failed))

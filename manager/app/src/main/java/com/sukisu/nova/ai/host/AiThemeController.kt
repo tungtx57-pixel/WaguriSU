@@ -554,7 +554,7 @@ object AiThemeController : AiThemeService {
             ).forEach { add(it) }
         })
         put("ui_mode", buildJsonArray {
-            add("material"); add("miuix")
+            add("material"); add("miuix"); add("kaorios_miuix")
         })
         put("color_mode", buildJsonArray {
             listOf(
@@ -587,12 +587,14 @@ object AiThemeController : AiThemeService {
         val newMode = when (value.lowercase()) {
             "material" -> "material"
             "miuix" -> "miuix"
-            else -> throw IllegalArgumentException("ui_mode must be 'material' or 'miuix'")
+            "kaorios_miuix" -> "kaorios_miuix"
+            else -> throw IllegalArgumentException("ui_mode must be 'material', 'miuix', or 'kaorios_miuix'")
         }
-        val oldMode = repo.uiMode
+        val oldUiMode = com.sukisu.nova.ui.UiMode.fromValue(repo.uiMode)
+        val newUiMode = com.sukisu.nova.ui.UiMode.fromValue(newMode)
         val currentThemeMode = repo.themeMode
-        val newThemeMode = when (oldMode) {
-            "material" if newMode == "miuix" -> {
+        val newThemeMode = when {
+            oldUiMode == com.sukisu.nova.ui.UiMode.Material && newUiMode.isMiuixFamily -> {
                 val colorMode = ColorMode.fromValue(currentThemeMode)
                 val baseMode = if (colorMode == ColorMode.DARK_AMOLED) 2 else currentThemeMode
                 if (repo.miuixMonet && !colorMode.isMonet) {
@@ -603,7 +605,7 @@ object AiThemeController : AiThemeService {
                     baseMode
                 }
             }
-            "miuix" if newMode == "material" -> {
+            oldUiMode.isMiuixFamily && newUiMode == com.sukisu.nova.ui.UiMode.Material -> {
                 val colorMode = ColorMode.fromValue(currentThemeMode)
                 if (colorMode.isMonet) colorMode.toNonMonetMode() else currentThemeMode
             }
@@ -615,7 +617,7 @@ object AiThemeController : AiThemeService {
 
     private fun setColorMode(value: String) {
         val parsed = parseColorMode(value)
-        val normalized = if (repo.uiMode == "miuix") {
+        val normalized = if (com.sukisu.nova.ui.UiMode.fromValue(repo.uiMode).isMiuixFamily) {
             when {
                 repo.miuixMonet && !parsed.isMonet -> parsed.toMonetMode()
                 !repo.miuixMonet && parsed.isMonet -> parsed.toNonMonetMode()

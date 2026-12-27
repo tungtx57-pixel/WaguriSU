@@ -39,6 +39,7 @@ import com.sukisu.nova.ui.component.Storefront
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
@@ -70,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import com.sukisu.nova.R
 import com.sukisu.nova.ui.UiMode
 import com.sukisu.nova.ui.component.KsuIsValid
+import com.sukisu.nova.ui.component.avatar.AvatarPickerDialog
 import com.sukisu.nova.ui.component.material.ExpressiveScaffold
 import com.sukisu.nova.ui.component.material.IconTile
 import com.sukisu.nova.ui.component.material.SegmentedColumn
@@ -120,6 +122,18 @@ fun SettingPagerMaterial(
     val snackBarHost = remember { SnackbarHostState() }
     val showUninstallDialog = rememberSaveable { mutableStateOf(false) }
     var showBottomSheet by remember { mutableStateOf(false) }
+    var showAvatarDialog by rememberSaveable { mutableStateOf(false) }
+
+    AvatarPickerDialog(
+        show = showAvatarDialog,
+        avatarUpdatedAt = uiState.customAvatarUpdatedAt,
+        avatarIconHidden = uiState.avatarIconHidden,
+        initialTelegramUsername = uiState.telegramAvatarUsername,
+        onDismiss = { showAvatarDialog = false },
+        onAvatarChanged = actions.onAvatarChanged,
+        onAvatarIconHiddenChange = actions.onSetAvatarIconHidden,
+        onTelegramUsernameSaved = actions.onSetTelegramAvatarUsername,
+    )
 
     UninstallDialog(
         show = showUninstallDialog.value,
@@ -183,9 +197,24 @@ fun SettingPagerMaterial(
                             icon = Icons.Filled.DisplaySettings,
                             title = customText(CustomTextKey.SETTING_UI_MODE),
                             summary = stringResource(id = R.string.settings_ui_mode_summary),
-                            items = UiMode.entries.map { it.name },
-                            selectedIndex = if (uiState.uiMode == UiMode.Material.value) 1 else 0,
+                            items = UiMode.entries.map { it.displayName },
+                            selectedIndex = UiMode.entries.indexOf(UiMode.fromValue(uiState.uiMode)).coerceAtLeast(0),
                             onItemSelected = actions.onSetUiModeIndex
+                        )
+                    }
+                    add {
+                        val avatarTitle = stringResource(R.string.avatar_settings_title)
+                        SegmentedListItem(
+                            onClick = { showAvatarDialog = true },
+                            headlineContent = { Text(avatarTitle) },
+                            supportingContent = { Text(stringResource(R.string.avatar_settings_summary)) },
+                            leadingContent = { IconTile(Icons.Rounded.AccountCircle, avatarTitle) },
+                            trailingContent = {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    null
+                                )
+                            }
                         )
                     }
                     add {

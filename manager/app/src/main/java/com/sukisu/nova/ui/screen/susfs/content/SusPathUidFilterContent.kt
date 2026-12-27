@@ -16,6 +16,6 @@ fun SusPathUidFilterContent(
 ) {
     when (LocalUiMode.current) {
         UiMode.Material -> SusPathUidFilterContentMaterial(packages, isLoading, onSelectApps, onApply, onClear)
-        UiMode.Miuix -> SusPathUidFilterContentMiuix(packages, isLoading, onSelectApps, onApply, onClear)
+        UiMode.Miuix, UiMode.KaoriosMiuix -> SusPathUidFilterContentMiuix(packages, isLoading, onSelectApps, onApply, onClear)
     }
 }

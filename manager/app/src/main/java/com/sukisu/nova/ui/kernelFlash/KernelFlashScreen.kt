@@ -162,7 +162,7 @@ fun KernelFlashScreen(
     )
 
     when (LocalUiMode.current) {
-        UiMode.Miuix -> KernelFlashMiuix(
+        UiMode.Miuix, UiMode.KaoriosMiuix -> KernelFlashMiuix(
             state = flashState,
             actions = actions,
             logText = logText,

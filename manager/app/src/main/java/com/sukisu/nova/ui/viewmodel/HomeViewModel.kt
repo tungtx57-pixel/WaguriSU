@@ -26,6 +26,9 @@ import com.sukisu.nova.R
 import com.sukisu.nova.data.repository.CiManagerUpdater
 import com.sukisu.nova.data.repository.SettingsRepository
 import com.sukisu.nova.data.repository.SettingsRepositoryImpl
+import com.sukisu.nova.data.repository.KEY_AVATAR_ICON_HIDDEN
+import com.sukisu.nova.data.repository.KEY_CUSTOM_AVATAR_UPDATED_AT
+import com.sukisu.nova.data.repository.KEY_CUSTOM_DEVICE_NAME
 import com.sukisu.nova.data.repository.KEY_CUSTOM_HOME_TITLE
 import com.sukisu.nova.data.repository.KEY_HIDE_HOME_CARD_DECORATION
 import com.sukisu.nova.data.repository.KEY_HIDE_HOME_CARD_STATUS_TEXT
@@ -46,6 +49,8 @@ import com.sukisu.nova.data.repository.KEY_HOME_STATUS_SCALE
 import com.sukisu.nova.data.repository.KEY_HOME_PILL_SCALE
 import com.sukisu.nova.data.repository.KEY_HOME_STATUS_WIDTH_FRACTION
 import com.sukisu.nova.data.repository.KEY_SHOW_HOME_CARD_IMAGE_WITHOUT_BACKGROUND
+import com.sukisu.nova.data.repository.KEY_TELEGRAM_AVATAR_USERNAME
+import com.sukisu.nova.ui.screen.home.readHardwareBentoInfo
 import java.io.File
 import com.sukisu.nova.getKernelVersion
 import com.sukisu.nova.ksuApp
@@ -90,6 +95,18 @@ class HomeViewModel(
     private val settingsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == null || key == KEY_CUSTOM_HOME_TITLE) {
             updateContent { it.copy(customHomeTitle = settingsRepo.customHomeTitle) }
+        }
+        if (key == null || key == KEY_CUSTOM_AVATAR_UPDATED_AT) {
+            updateContent { it.copy(customAvatarUpdatedAt = settingsRepo.customAvatarUpdatedAt) }
+        }
+        if (key == null || key == KEY_AVATAR_ICON_HIDDEN) {
+            updateContent { it.copy(avatarIconHidden = settingsRepo.avatarIconHidden) }
+        }
+        if (key == null || key == KEY_TELEGRAM_AVATAR_USERNAME) {
+            updateContent { it.copy(telegramAvatarUsername = settingsRepo.telegramAvatarUsername) }
+        }
+        if (key == null || key == KEY_CUSTOM_DEVICE_NAME) {
+            updateContent { it.copy(customDeviceName = settingsRepo.customDeviceName) }
         }
         if (key == null || key == KEY_HOME_CARD_IMAGE_PATH) {
             updateContent { it.copy(homeCardImagePath = existingHomeCardImage()) }
@@ -443,6 +460,11 @@ class HomeViewModel(
             checkUpdateEnabled = settingsRepo.checkUpdate,
             checkCiUpdateEnabled = settingsRepo.checkUpdate && settingsRepo.checkCiUpdate,
             customHomeTitle = settingsRepo.customHomeTitle,
+            customAvatarUpdatedAt = settingsRepo.customAvatarUpdatedAt,
+            avatarIconHidden = settingsRepo.avatarIconHidden,
+            telegramAvatarUsername = settingsRepo.telegramAvatarUsername,
+            customDeviceName = settingsRepo.customDeviceName,
+            hardwareInfo = readHardwareBentoInfo(ksuApp),
             homeCardImagePath = existingHomeCardImage(),
             dynamicHomeCardPath = existingDynamicHomeCard(),
             dynamicHomeCardUpdatedAt = settingsRepo.dynamicHomeCardUpdatedAt,

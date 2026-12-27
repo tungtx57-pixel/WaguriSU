@@ -1,6 +1,7 @@
 package com.sukisu.nova.ui.util
 
 import com.sukisu.nova.data.repository.SettingsRepository
+import com.sukisu.nova.ui.UiMode
 import com.sukisu.nova.ui.theme.ColorMode
 import java.io.File
 import kotlinx.serialization.Serializable
@@ -202,7 +203,7 @@ object AdaptiveThemeStore {
 
         if (includeChrome) {
             data.uiMode
-                ?.takeIf { it == "miuix" || it == "material" }
+                ?.takeIf { value -> UiMode.entries.any { it.value == value } }
                 ?.let { repo.uiMode = it }
             data.enableFloatingBottomBar?.let { repo.enableFloatingBottomBar = it }
             data.enableFloatingBottomBarBlur?.let { repo.enableFloatingBottomBarBlur = it }

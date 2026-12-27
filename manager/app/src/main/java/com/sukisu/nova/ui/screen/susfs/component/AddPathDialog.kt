@@ -17,7 +17,7 @@ fun AddPathDialog(
     initialValue: String = ""
 ) {
     when (LocalUiMode.current) {
-        UiMode.Miuix -> AddPathDialogMiuix(
+        UiMode.Miuix, UiMode.KaoriosMiuix -> AddPathDialogMiuix(
             showDialog = showDialog,
             onDismiss = onDismiss,
             onConfirm = onConfirm,

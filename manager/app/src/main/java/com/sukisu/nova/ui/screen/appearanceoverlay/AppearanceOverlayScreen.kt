@@ -132,7 +132,7 @@ fun AppearanceOverlayScreen(onBack: () -> Unit) {
 
     if (showClearConfirm) {
         when (LocalUiMode.current) {
-            UiMode.Miuix -> OverlayDialog(
+            UiMode.Miuix, UiMode.KaoriosMiuix -> OverlayDialog(
                 show = true,
                 title = stringResource(R.string.appearance_clear_all_confirm_title),
                 summary = stringResource(R.string.appearance_clear_all_confirm_message),
@@ -186,7 +186,7 @@ fun AppearanceOverlayScreen(onBack: () -> Unit) {
     }
 
     when (LocalUiMode.current) {
-        UiMode.Miuix -> AppearanceOverlayScreenMiuix(
+        UiMode.Miuix, UiMode.KaoriosMiuix -> AppearanceOverlayScreenMiuix(
             state = uiState,
             data = data,
             actions = actions,

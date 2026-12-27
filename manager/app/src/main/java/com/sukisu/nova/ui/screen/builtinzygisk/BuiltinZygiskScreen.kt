@@ -97,7 +97,7 @@ fun BuiltinZygiskScreen() {
     }
 
     when (LocalUiMode.current) {
-        UiMode.Miuix -> BuiltinZygiskMiuix(
+        UiMode.Miuix, UiMode.KaoriosMiuix -> BuiltinZygiskMiuix(
             uiState = state,
             onBack = onBack,
             onRefresh = onRefresh,
@@ -153,7 +153,7 @@ private fun SwitchRestartDialog(
                 }
             }
         )
-        UiMode.Miuix -> OverlayDialog(
+        UiMode.Miuix, UiMode.KaoriosMiuix -> OverlayDialog(
             show = true,
             onDismissRequest = onClose,
             content = {
