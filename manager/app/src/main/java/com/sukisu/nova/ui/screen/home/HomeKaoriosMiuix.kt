@@ -40,10 +40,10 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.VolunteerActivism
-import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Speed
@@ -235,12 +235,24 @@ fun HomePagerKaoriosMiuix(
                     color = barColor,
                     title = customText(CustomTextKey.HOME_TITLE),
                     navigationIcon = {
-                        GlassIconButton(onClick = actions.onOpenThemeStore) {
-                            Icon(
-                                imageVector = Icons.Rounded.Storefront,
-                                contentDescription = customText(CustomTextKey.PAGE_THEME_STORE),
-                                tint = colorScheme.onBackground,
-                            )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            GlassIconButton(onClick = actions.onOpenThemeStore) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Storefront,
+                                    contentDescription = customText(CustomTextKey.PAGE_THEME_STORE),
+                                    tint = colorScheme.onBackground,
+                                )
+                            }
+                            GlassIconButton(onClick = actions.onOpenFileManager) {
+                                Icon(
+                                    imageVector = Icons.Rounded.FolderOpen,
+                                    contentDescription = stringResource(R.string.fm_title),
+                                    tint = colorScheme.onBackground,
+                                )
+                            }
                         }
                     },
                     actions = {
@@ -248,13 +260,6 @@ fun HomePagerKaoriosMiuix(
                             Icon(
                                 imageVector = Icons.Rounded.Terminal,
                                 contentDescription = stringResource(R.string.terminal_title),
-                                tint = colorScheme.onBackground,
-                            )
-                        }
-                        GlassIconButton(onClick = { showAvatarDialog = true }) {
-                            Icon(
-                                imageVector = Icons.Rounded.AccountCircle,
-                                contentDescription = stringResource(R.string.avatar_dialog_title),
                                 tint = colorScheme.onBackground,
                             )
                         }

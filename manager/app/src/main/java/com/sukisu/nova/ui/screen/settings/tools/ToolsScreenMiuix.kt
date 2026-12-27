@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Security
@@ -104,7 +105,10 @@ fun ToolsMiuix(
             overscrollEffect = null,
         ) {
             item {
-                TerminalSectionMiuix(onOpenTerminal = actions.onOpenTerminal)
+                TerminalSectionMiuix(
+                    onOpenTerminal = actions.onOpenTerminal,
+                    onOpenFileManager = actions.onOpenFileManager,
+                )
 
                 KsuIsValid {
                     SelinuxToggleSectionMiuix(
@@ -126,10 +130,13 @@ fun ToolsMiuix(
 @Composable
 private fun TerminalSectionMiuix(
     onOpenTerminal: () -> Unit,
+    onOpenFileManager: () -> Unit,
 ) {
     val isKaorios = LocalUiMode.current == UiMode.KaoriosMiuix
     val terminalTitle = stringResource(R.string.terminal_title)
     val terminalSummary = stringResource(R.string.terminal_summary)
+    val fmTitle = stringResource(R.string.fm_title)
+    val fmSummary = stringResource(R.string.fm_summary)
     val iconTint = if (isKaorios) kaoriosAccentColor() else colorScheme.onBackground
 
     val rowContent: @Composable () -> Unit = {
@@ -145,6 +152,19 @@ private fun TerminalSectionMiuix(
                 )
             },
             onClick = onOpenTerminal,
+        )
+        ArrowPreference(
+            title = fmTitle,
+            summary = fmSummary,
+            startAction = {
+                Icon(
+                    imageVector = Icons.Rounded.FolderOpen,
+                    modifier = Modifier.padding(end = 6.dp),
+                    contentDescription = fmTitle,
+                    tint = iconTint,
+                )
+            },
+            onClick = onOpenFileManager,
         )
     }
 

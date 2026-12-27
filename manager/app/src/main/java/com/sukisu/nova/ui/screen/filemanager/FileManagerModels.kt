@@ -1,0 +1,307 @@
+package com.sukisu.nova.ui.screen.filemanager
+
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+
+enum class PaneSide {
+    LEFT,
+    RIGHT,
+}
+
+enum class SortMode {
+    NAME,
+    SIZE,
+    DATE,
+    TYPE,
+}
+
+enum class FileCategory {
+    DIRECTORY,
+    SYMLINK,
+    APK,
+    ARCHIVE,
+    IMAGE,
+    CODE,
+    TEXT,
+    AUDIO_VIDEO,
+    BINARY,
+}
+
+enum class CompressFormat(val ext: String, val label: String) {
+    ZIP("zip", "ZIP"),
+    TAR("tar", "TAR"),
+    TAR_GZ("tar.gz", "TAR.GZ"),
+}
+
+enum class NewItemKind {
+    FOLDER,
+    FILE,
+    SYMLINK,
+}
+
+@Immutable
+data class FileEntry(
+    val name: String,
+    val path: String,
+    val isDirectory: Boolean,
+    val isSymlink: Boolean = false,
+    val symlinkTarget: String? = null,
+    val size: Long = 0L,
+    val lastModified: Long = 0L,
+    val permissions: String = "---------",
+    val octalMode: String = "0000",
+    val uid: Int = 0,
+    val gid: Int = 0,
+    val isArchiveEntry: Boolean = false,
+    val archiveEntryPath: String? = null,
+    val compressedSize: Long = 0L,
+)
+
+@Immutable
+data class ArchiveSession(
+    val archivePath: String,
+    val stagedFilePath: String,
+    val isRootSource: Boolean,
+    val innerDir: String = "",
+    val isModifiableZip: Boolean = false,
+    val isKsuModule: Boolean = false,
+)
+
+@Immutable
+data class PaneState(
+    val side: PaneSide,
+    val currentPath: String,
+    val entries: List<FileEntry> = emptyList(),
+    val isLoading: Boolean = false,
+    val error: String? = null,
+    val selectedPaths: Set<String> = emptySet(),
+    val sortMode: SortMode = SortMode.NAME,
+    val sortAscending: Boolean = true,
+    val showHidden: Boolean = true,
+    val filterQuery: String = "",
+    val backStack: List<String> = emptyList(),
+    val forwardStack: List<String> = emptyList(),
+    val archive: ArchiveSession? = null,
+)
+
+@Immutable
+data class BookmarkItem(
+    val label: String,
+    val path: String,
+    val isCustom: Boolean = false,
+)
+
+@Immutable
+data class FilePropertiesInfo(
+    val entry: FileEntry,
+    val selinuxContext: String = "",
+    val folderSummary: String? = null,
+    val md5: String? = null,
+    val sha1: String? = null,
+    val sha256: String? = null,
+    val crc32: String? = null,
+    val isCalculatingHashes: Boolean = false,
+)
+
+@Immutable
+data class ApkInspectInfo(
+    val filePath: String,
+    val stagedPath: String,
+    val appName: String,
+    val packageName: String,
+    val versionName: String,
+    val versionCode: Long,
+    val minSdk: Int,
+    val targetSdk: Int,
+    val fileSize: Long,
+    val abis: List<String>,
+    val dexCount: Int,
+    val permissions: List<String>,
+    val activityCount: Int,
+    val serviceCount: Int,
+    val receiverCount: Int,
+    val providerCount: Int,
+    val certSubject: String,
+    val certSha256: String,
+    val certSha1: String,
+    val certMd5: String,
+)
+
+@Immutable
+data class InstalledAppEntry(
+    val appName: String,
+    val packageName: String,
+    val apkPath: String,
+    val apkSize: Long,
+    val isSystem: Boolean,
+)
+
+@Immutable
+data class SearchResultEntry(
+    val name: String,
+    val path: String,
+    val parentDir: String,
+    val isDirectory: Boolean,
+    val matchSnippet: String? = null,
+)
+
+@Immutable
+data class TextEditorState(
+    val title: String,
+    val sourcePath: String,
+    val isRoot: Boolean,
+    val archivePath: String? = null,
+    val archiveEntryPath: String? = null,
+    val archiveStagedPath: String? = null,
+    val content: String,
+    val originalContent: String,
+    val encoding: String = "UTF-8",
+    val readOnly: Boolean = false,
+    val isAxmlDecoded: Boolean = false,
+    val isSaving: Boolean = false,
+    val undoStack: List<String> = emptyList(),
+    val redoStack: List<String> = emptyList(),
+) {
+    val isDirty: Boolean get() = !readOnly && content != originalContent
+}
+
+@Immutable
+data class HexViewerState(
+    val title: String,
+    val sourcePath: String,
+    val isRoot: Boolean,
+    val totalSize: Long,
+    val pageOffset: Long = 0L,
+    val pageSize: Int = 4096,
+    val bytes: ByteArray = ByteArray(0),
+    val isLoading: Boolean = false,
+    val highlightOffset: Long? = null,
+    val isArchiveReadOnly: Boolean = false,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is HexViewerState) return false
+        return title == other.title &&
+            sourcePath == other.sourcePath &&
+            isRoot == other.isRoot &&
+            totalSize == other.totalSize &&
+            pageOffset == other.pageOffset &&
+            pageSize == other.pageSize &&
+            bytes.contentEquals(other.bytes) &&
+            isLoading == other.isLoading &&
+            highlightOffset == other.highlightOffset &&
+            isArchiveReadOnly == other.isArchiveReadOnly
+    }
+
+    override fun hashCode(): Int {
+        var result = title.hashCode()
+        result = 31 * result + sourcePath.hashCode()
+        result = 31 * result + isRoot.hashCode()
+        result = 31 * result + totalSize.hashCode()
+        result = 31 * result + pageOffset.hashCode()
+        result = 31 * result + pageSize
+        result = 31 * result + bytes.contentHashCode()
+        result = 31 * result + isLoading.hashCode()
+        result = 31 * result + (highlightOffset?.hashCode() ?: 0)
+        result = 31 * result + isArchiveReadOnly.hashCode()
+        return result
+    }
+}
+
+enum class DiffLineKind {
+    EQUAL,
+    ADDED,
+    REMOVED,
+}
+
+@Immutable
+data class DiffLine(
+    val kind: DiffLineKind,
+    val leftLineNum: Int?,
+    val rightLineNum: Int?,
+    val text: String,
+)
+
+@Immutable
+data class DiffViewerState(
+    val leftTitle: String,
+    val rightTitle: String,
+    val lines: List<DiffLine>,
+    val addedCount: Int,
+    val removedCount: Int,
+)
+
+@Immutable
+data class ImageViewerState(
+    val title: String,
+    val displayFilePath: String,
+    val sizeBytes: Long,
+)
+
+sealed interface FileManagerDialog {
+    data class ItemMenu(val entry: FileEntry) : FileManagerDialog
+    data class Rename(val entry: FileEntry) : FileManagerDialog
+    data class BatchRename(val entries: List<FileEntry>) : FileManagerDialog
+    data class NewItem(val kind: NewItemKind) : FileManagerDialog
+    data class DeleteConfirm(val entries: List<FileEntry>) : FileManagerDialog
+    data class Permissions(val entries: List<FileEntry>, val selinuxContext: String = "") : FileManagerDialog
+    data class Properties(val info: FilePropertiesInfo) : FileManagerDialog
+    data class Compress(val entries: List<FileEntry>, val defaultName: String) : FileManagerDialog
+    data class Search(
+        val results: List<SearchResultEntry> = emptyList(),
+        val isRunning: Boolean = false,
+        val hasSearched: Boolean = false,
+    ) : FileManagerDialog
+    data object Bookmarks : FileManagerDialog
+    data class AppExtractor(
+        val apps: List<InstalledAppEntry> = emptyList(),
+        val isLoading: Boolean = true,
+        val includeSystem: Boolean = false,
+    ) : FileManagerDialog
+    data class ApkInspector(
+        val info: ApkInspectInfo?,
+        val isLoading: Boolean = true,
+        val isInstalling: Boolean = false,
+        val error: String? = null,
+    ) : FileManagerDialog
+    data class OpenAs(val entry: FileEntry, val isKsuModuleZip: Boolean = false) : FileManagerDialog
+    data object SortOptions : FileManagerDialog
+}
+
+@Immutable
+data class FileManagerUiState(
+    val leftPane: PaneState = PaneState(side = PaneSide.LEFT, currentPath = "/sdcard"),
+    val rightPane: PaneState = PaneState(side = PaneSide.RIGHT, currentPath = "/sdcard/Download"),
+    val activePane: PaneSide = PaneSide.LEFT,
+    val isDualPane: Boolean = true,
+    val isRootEnabled: Boolean = false,
+    val isBusy: Boolean = false,
+    val busyLabel: String = "",
+    val bookmarks: List<BookmarkItem> = emptyList(),
+    val activeDialog: FileManagerDialog? = null,
+    val textEditor: TextEditorState? = null,
+    val hexViewer: HexViewerState? = null,
+    val diffViewer: DiffViewerState? = null,
+    val imageViewer: ImageViewerState? = null,
+    val toastMessage: String? = null,
+) {
+    val activePaneState: PaneState get() = if (activePane == PaneSide.LEFT) leftPane else rightPane
+    val oppositePaneState: PaneState get() = if (activePane == PaneSide.LEFT) rightPane else leftPane
+}
+
+@Immutable
+data class FileManagerTheme(
+    val isKaorios: Boolean,
+    val isMaterial: Boolean,
+    val accentColor: Color,
+    val rootColor: Color,
+    val surfaceColor: Color,
+    val cardColor: Color,
+    val cardHighColor: Color,
+    val borderColor: Color,
+    val onSurface: Color,
+    val onSurfaceVariant: Color,
+    val errorColor: Color,
+    val cornerRadius: Dp,
+)

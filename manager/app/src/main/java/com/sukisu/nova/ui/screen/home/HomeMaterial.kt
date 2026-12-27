@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
@@ -132,6 +133,7 @@ fun HomePagerMaterial(
                 scrollBehavior = scrollBehavior,
                 onOpenThemeStore = actions.onOpenThemeStore,
                 onOpenTerminal = actions.onOpenTerminal,
+                onOpenFileManager = actions.onOpenFileManager,
             )
         },
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
@@ -351,6 +353,7 @@ private fun TopBar(
     scrollBehavior: TopAppBarScrollBehavior? = null,
     onOpenThemeStore: () -> Unit = {},
     onOpenTerminal: () -> Unit = {},
+    onOpenFileManager: () -> Unit = {},
 ) {
     val displayTitle = customText(CustomTextKey.HOME_TITLE)
     LargeFlexibleTopAppBar(
@@ -362,11 +365,19 @@ private fun TopBar(
             )
         },
         navigationIcon = {
-            IconButton(onClick = onOpenThemeStore) {
-                Icon(
-                    imageVector = Icons.Rounded.Storefront,
-                    contentDescription = customText(CustomTextKey.PAGE_THEME_STORE),
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onOpenThemeStore) {
+                    Icon(
+                        imageVector = Icons.Rounded.Storefront,
+                        contentDescription = customText(CustomTextKey.PAGE_THEME_STORE),
+                    )
+                }
+                IconButton(onClick = onOpenFileManager) {
+                    Icon(
+                        imageVector = Icons.Rounded.FolderOpen,
+                        contentDescription = stringResource(R.string.fm_title),
+                    )
+                }
             }
         },
         actions = {

@@ -1,0 +1,480 @@
+package com.sukisu.nova.ui.screen.filemanager
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.captionBar
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.sukisu.nova.R
+import com.sukisu.nova.ui.component.rememberControlledTextFieldState
+import kotlinx.coroutines.launch
+
+private val EditorEncodings = listOf("UTF-8", "UTF-16", "ISO-8859-1", "GBK")
+
+@Composable
+internal fun FileManagerTextEditorOverlay(
+    editor: TextEditorState,
+    theme: FileManagerTheme,
+    topPadding: androidx.compose.ui.unit.Dp,
+    onContentChange: (String) -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onSave: () -> Unit,
+    onEncodingChange: (String) -> Unit,
+    onClose: () -> Unit,
+) {
+    var showUnsavedDialog by remember { mutableStateOf(false) }
+    var showFindBar by remember { mutableStateOf(false) }
+    var showGotoDialog by remember { mutableStateOf(false) }
+    var wordWrap by remember { mutableStateOf(false) }
+    var fontSizeSp by remember { mutableFloatStateOf(12.5f) }
+    var findQuery by remember { mutableStateOf("") }
+    var replaceQuery by remember { mutableStateOf("") }
+    var caseSensitive by remember { mutableStateOf(false) }
+    val verticalScroll = rememberScrollState()
+    val horizontalScroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+
+    val requestClose: () -> Unit = {
+        if (editor.isDirty) showUnsavedDialog = true else onClose()
+    }
+
+    val matchCount = remember(editor.content, findQuery, caseSensitive) {
+        if (findQuery.isEmpty()) 0
+        else {
+            var count = 0
+            var idx = 0
+            while (true) {
+                val found = editor.content.indexOf(findQuery, idx, ignoreCase = !caseSensitive)
+                if (found < 0) break
+                count++
+                idx = found + findQuery.length
+            }
+            count
+        }
+    }
+
+    val lineCount = remember(editor.content) {
+        editor.content.count { it == '\n' } + 1
+    }
+
+    val bottomInsets = WindowInsets.ime.union(WindowInsets.navigationBars).union(WindowInsets.captionBar)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF0E1116))
+            .padding(top = topPadding)
+            .windowInsetsPadding(bottomInsets),
+    ) {
+        // Editor Header
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF161B22))
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = null,
+                tint = Color(0xFFE6EDF3),
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = requestClose)
+                    .padding(6.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (editor.isDirty) "• ${editor.title}" else editor.title,
+                    color = Color(0xFFE6EDF3),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = if (editor.isAxmlDecoded) {
+                        stringResource(R.string.fm_editor_axml_readonly)
+                    } else {
+                        "${editor.encoding} · $lineCount lines"
+                    },
+                    color = Color(0xFF8B949E),
+                    fontSize = 10.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (!editor.readOnly) {
+                Icon(
+                    imageVector = Icons.Rounded.History,
+                    contentDescription = stringResource(R.string.fm_editor_undo),
+                    tint = if (editor.undoStack.isNotEmpty()) Color(0xFFE6EDF3) else Color(0xFF484F58),
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(enabled = editor.undoStack.isNotEmpty(), onClick = onUndo)
+                        .padding(6.dp),
+                )
+                Icon(
+                    imageVector = Icons.Rounded.RestartAlt,
+                    contentDescription = stringResource(R.string.fm_editor_redo),
+                    tint = if (editor.redoStack.isNotEmpty()) Color(0xFFE6EDF3) else Color(0xFF484F58),
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(enabled = editor.redoStack.isNotEmpty(), onClick = onRedo)
+                        .padding(6.dp),
+                )
+            }
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = stringResource(R.string.fm_editor_find_hint),
+                tint = if (showFindBar) theme.accentColor else Color(0xFFE6EDF3),
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { showFindBar = !showFindBar }
+                    .padding(6.dp),
+            )
+            if (!editor.readOnly) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (editor.isDirty) theme.accentColor else Color.White.copy(alpha = 0.1f))
+                        .clickable(enabled = !editor.isSaving, onClick = onSave),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (editor.isSaving) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Save,
+                            contentDescription = stringResource(R.string.fm_editor_save),
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Secondary toolbar (wrap, font size, goto line, encoding)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF161B22))
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            EditorPill(stringResource(R.string.fm_editor_wrap), wordWrap, theme.accentColor) { wordWrap = !wordWrap }
+            EditorPill("A-", false, theme.accentColor) { fontSizeSp = (fontSizeSp - 1f).coerceAtLeast(9f) }
+            EditorPill("A+", false, theme.accentColor) { fontSizeSp = (fontSizeSp + 1f).coerceAtMost(22f) }
+            EditorPill(stringResource(R.string.fm_editor_goto_line), false, theme.accentColor) { showGotoDialog = true }
+            if (editor.archivePath == null && !editor.isAxmlDecoded) {
+                EditorEncodings.forEach { enc ->
+                    EditorPill(enc, editor.encoding == enc, theme.accentColor) { onEncodingChange(enc) }
+                }
+            }
+        }
+
+        // Find & Replace bar
+        if (showFindBar) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF1C2128))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val findState = rememberControlledTextFieldState(findQuery) { findQuery = it }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF0E1116))
+                            .border(0.6.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    ) {
+                        BasicTextField(
+                            state = findState,
+                            lineLimits = TextFieldLineLimits.SingleLine,
+                            textStyle = TextStyle(color = Color(0xFFE6EDF3), fontSize = 12.sp, fontFamily = FontFamily.Monospace),
+                            cursorBrush = SolidColor(theme.accentColor),
+                            modifier = Modifier.fillMaxWidth(),
+                            decorator = { inner ->
+                                if (findQuery.isEmpty()) {
+                                    Text(stringResource(R.string.fm_editor_find_hint), color = Color(0xFF6E7681), fontSize = 12.sp)
+                                }
+                                inner()
+                            },
+                        )
+                    }
+                    EditorPill(stringResource(R.string.fm_editor_case_sensitive), caseSensitive, theme.accentColor) {
+                        caseSensitive = !caseSensitive
+                    }
+                    Text(
+                        text = stringResource(R.string.fm_editor_matches, matchCount),
+                        color = Color(0xFF8B949E),
+                        fontSize = 10.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = null,
+                        tint = Color(0xFF8B949E),
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clickable { showFindBar = false },
+                    )
+                }
+
+                if (!editor.readOnly) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        val repState = rememberControlledTextFieldState(replaceQuery) { replaceQuery = it }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFF0E1116))
+                                .border(0.6.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        ) {
+                            BasicTextField(
+                                state = repState,
+                                lineLimits = TextFieldLineLimits.SingleLine,
+                                textStyle = TextStyle(color = Color(0xFFE6EDF3), fontSize = 12.sp, fontFamily = FontFamily.Monospace),
+                                cursorBrush = SolidColor(theme.accentColor),
+                                modifier = Modifier.fillMaxWidth(),
+                                decorator = { inner ->
+                                    if (replaceQuery.isEmpty()) {
+                                        Text(stringResource(R.string.fm_editor_replace_hint), color = Color(0xFF6E7681), fontSize = 12.sp)
+                                    }
+                                    inner()
+                                },
+                            )
+                        }
+                        EditorPill(stringResource(R.string.fm_editor_replace), false, theme.accentColor) {
+                            if (findQuery.isNotEmpty()) {
+                                val idx = editor.content.indexOf(findQuery, ignoreCase = !caseSensitive)
+                                if (idx >= 0) {
+                                    onContentChange(editor.content.replaceRange(idx, idx + findQuery.length, replaceQuery))
+                                }
+                            }
+                        }
+                        EditorPill(stringResource(R.string.fm_editor_replace_all), false, theme.accentColor) {
+                            if (findQuery.isNotEmpty()) {
+                                onContentChange(editor.content.replace(findQuery, replaceQuery, ignoreCase = !caseSensitive))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.1f)))
+
+        // Code Editor Viewport with Line Numbers Gutter
+        val textState = rememberControlledTextFieldState(editor.content, onContentChange)
+        val lineHeightSp = fontSizeSp * 1.48f
+        val gutterText = remember(lineCount) {
+            (1..lineCount).joinToString("\n")
+        }
+
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(verticalScroll)
+                .padding(vertical = 8.dp),
+        ) {
+            Text(
+                text = gutterText,
+                color = Color(0xFF6E7681),
+                fontSize = fontSizeSp.sp,
+                lineHeight = lineHeightSp.sp,
+                fontFamily = FontFamily.Monospace,
+                textAlign = TextAlign.End,
+                modifier = Modifier
+                    .widthIn(min = 38.dp)
+                    .padding(horizontal = 8.dp),
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .then(if (wordWrap) Modifier else Modifier.horizontalScroll(horizontalScroll))
+                    .padding(end = 12.dp),
+            ) {
+                BasicTextField(
+                    state = textState,
+                    readOnly = editor.readOnly,
+                    lineLimits = TextFieldLineLimits.MultiLine(),
+                    textStyle = TextStyle(
+                        color = Color(0xFFE6EDF3),
+                        fontSize = fontSizeSp.sp,
+                        lineHeight = lineHeightSp.sp,
+                        fontFamily = FontFamily.Monospace,
+                    ),
+                    cursorBrush = SolidColor(theme.accentColor),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+
+    if (showUnsavedDialog) {
+        AlertDialog(
+            onDismissRequest = { showUnsavedDialog = false },
+            title = { Text(stringResource(R.string.fm_editor_unsaved_title)) },
+            text = { Text(stringResource(R.string.fm_editor_unsaved_msg)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showUnsavedDialog = false
+                    onClose()
+                }) {
+                    Text(stringResource(R.string.fm_editor_discard), color = theme.errorColor)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUnsavedDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    if (showGotoDialog) {
+        var lineInput by remember { mutableStateOf("") }
+        val lineState = rememberControlledTextFieldState(lineInput) { lineInput = it }
+        AlertDialog(
+            onDismissRequest = { showGotoDialog = false },
+            title = { Text(stringResource(R.string.fm_editor_goto_line)) },
+            text = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(theme.cardHighColor)
+                        .padding(10.dp),
+                ) {
+                    BasicTextField(
+                        state = lineState,
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                        textStyle = TextStyle(color = theme.onSurface, fontFamily = FontFamily.Monospace, fontSize = 14.sp),
+                        cursorBrush = SolidColor(theme.accentColor),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val target = lineInput.trim().toIntOrNull()
+                    if (target != null && lineCount > 0) {
+                        val frac = ((target - 1).toFloat() / lineCount.toFloat()).coerceIn(0f, 1f)
+                        scope.launch {
+                            verticalScroll.scrollTo((verticalScroll.maxValue * frac).toInt())
+                        }
+                    }
+                    showGotoDialog = false
+                }) {
+                    Text(stringResource(android.R.string.ok))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showGotoDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun EditorPill(
+    label: String,
+    active: Boolean,
+    accent: Color,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(7.dp))
+            .background(if (active) accent.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.08f))
+            .border(0.5.dp, if (active) accent.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.14f), RoundedCornerShape(7.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+    ) {
+        Text(
+            text = label,
+            color = if (active) accent else Color(0xFFD0D7DE),
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+}

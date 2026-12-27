@@ -17,11 +17,17 @@ import com.sukisu.nova.ui.navigation3.LocalNavigator
 import com.sukisu.nova.ui.viewmodel.TerminalViewModel
 
 @Composable
-fun TerminalScreen() {
+fun TerminalScreen(
+    initialDir: String? = null,
+) {
     val navigator = LocalNavigator.current
     val context = LocalContext.current
     val viewModel = viewModel<TerminalViewModel>()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(initialDir) {
+        viewModel.ensureStarted(initialDir)
+    }
 
     LaunchedEffect(state.toastMessage) {
         val msg = state.toastMessage ?: return@LaunchedEffect

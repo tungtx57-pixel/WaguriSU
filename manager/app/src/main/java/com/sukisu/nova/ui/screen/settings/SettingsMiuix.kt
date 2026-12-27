@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DeveloperMode
 import androidx.compose.material.icons.rounded.DisplaySettings
 import androidx.compose.material.icons.rounded.FlashOn
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LayersClear
@@ -759,6 +760,20 @@ fun SettingPagerMiuix(
                                 )
                             },
                             onClick = actions.onOpenTerminal,
+                        )
+                        val fmTitle = stringResource(R.string.fm_title)
+                        ArrowPreference(
+                            title = fmTitle,
+                            summary = stringResource(R.string.fm_summary),
+                            startAction = {
+                                Icon(
+                                    Icons.Rounded.FolderOpen,
+                                    modifier = Modifier.padding(end = 6.dp),
+                                    contentDescription = fmTitle,
+                                    tint = colorScheme.onBackground,
+                                )
+                            },
+                            onClick = actions.onOpenFileManager,
                         )
                         ArrowPreference(
                             title = customText(CustomTextKey.SETTING_SEND_LOG),

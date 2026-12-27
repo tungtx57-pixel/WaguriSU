@@ -143,6 +143,7 @@ import com.sukisu.nova.ui.screen.extensions.ExtensionsScreen
 import com.sukisu.nova.ui.screen.extensions.CpuSpoofScreen
 import com.sukisu.nova.ui.screen.extensions.VersionSpoofScreen
 import com.sukisu.nova.ui.screen.executemoduleaction.ExecuteModuleActionScreen
+import com.sukisu.nova.ui.screen.filemanager.FileManagerScreen
 import com.sukisu.nova.ui.screen.flash.FlashScreen
 import com.sukisu.nova.ui.screen.home.HomePager
 import com.sukisu.nova.ui.screen.install.InstallScreen
@@ -595,7 +596,8 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
-                                entry<Route.Terminal>(swipeDismiss = swipeDismiss) { TerminalScreen() }
+                                entry<Route.Terminal>(swipeDismiss = swipeDismiss) { key -> TerminalScreen(key.initialDir) }
+                                entry<Route.FileManager>(swipeDismiss = swipeDismiss) { FileManagerScreen() }
                         }
                     }
 

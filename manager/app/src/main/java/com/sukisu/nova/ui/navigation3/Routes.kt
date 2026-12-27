@@ -219,5 +219,9 @@ sealed interface Route : NavKey, Parcelable {
 
     @Parcelize
     @Serializable
-    data object Terminal : Route
+    data class Terminal(val initialDir: String? = null) : Route
+
+    @Parcelize
+    @Serializable
+    data object FileManager : Route
 }

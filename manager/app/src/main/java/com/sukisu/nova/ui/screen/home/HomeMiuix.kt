@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -136,6 +137,7 @@ fun HomePagerMiuix(
                 backdrop = backdrop,
                 onOpenThemeStore = actions.onOpenThemeStore,
                 onOpenTerminal = actions.onOpenTerminal,
+                onOpenFileManager = actions.onOpenFileManager,
             )
         },
         popupHost = { },
@@ -404,6 +406,7 @@ private fun TopBar(
     backdrop: LayerBackdrop?,
     onOpenThemeStore: () -> Unit = {},
     onOpenTerminal: () -> Unit = {},
+    onOpenFileManager: () -> Unit = {},
 ) {
     val barColor = if (backdrop != null || LocalBackgroundImagePath.current.isNotEmpty()) {
         Color.Transparent
@@ -415,12 +418,24 @@ private fun TopBar(
             color = barColor,
             title = customText(CustomTextKey.HOME_TITLE),
             navigationIcon = {
-                GlassIconButton(onClick = onOpenThemeStore) {
-                    Icon(
-                        imageVector = Icons.Rounded.Storefront,
-                        contentDescription = customText(CustomTextKey.PAGE_THEME_STORE),
-                        tint = colorScheme.onBackground
-                    )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    GlassIconButton(onClick = onOpenThemeStore) {
+                        Icon(
+                            imageVector = Icons.Rounded.Storefront,
+                            contentDescription = customText(CustomTextKey.PAGE_THEME_STORE),
+                            tint = colorScheme.onBackground
+                        )
+                    }
+                    GlassIconButton(onClick = onOpenFileManager) {
+                        Icon(
+                            imageVector = Icons.Rounded.FolderOpen,
+                            contentDescription = stringResource(R.string.fm_title),
+                            tint = colorScheme.onBackground
+                        )
+                    }
                 }
             },
             actions = {
