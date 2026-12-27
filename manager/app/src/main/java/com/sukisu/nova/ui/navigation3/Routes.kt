@@ -216,4 +216,8 @@ sealed interface Route : NavKey, Parcelable {
     @Parcelize
     @Serializable
     data object AiSettings : Route
+
+    @Parcelize
+    @Serializable
+    data object Terminal : Route
 }

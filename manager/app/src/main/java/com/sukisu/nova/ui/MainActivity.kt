@@ -160,6 +160,7 @@ import com.sukisu.nova.ui.screen.superuser.SuperUserPager
 import com.sukisu.nova.ui.screen.susfs.SuSFSScreen
 import com.sukisu.nova.ui.screen.template.AppProfileTemplateScreen
 import com.sukisu.nova.ui.screen.templateeditor.TemplateEditorScreen
+import com.sukisu.nova.ui.screen.terminal.TerminalScreen
 import com.sukisu.nova.ui.screen.umountmanager.UmountManagerScreen
 import com.sukisu.nova.ui.screen.builtinzygisk.BuiltinZygiskScreen
 import com.sukisu.nova.ui.theme.AiAssistantMaterialTheme
@@ -594,6 +595,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
+                                entry<Route.Terminal>(swipeDismiss = swipeDismiss) { TerminalScreen() }
                         }
                     }
 

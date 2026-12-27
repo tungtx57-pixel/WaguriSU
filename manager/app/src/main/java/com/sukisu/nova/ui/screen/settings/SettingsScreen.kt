@@ -119,6 +119,7 @@ fun SettingPager(
         onOpenSusfsConfig = { navigator.push(Route.SuSFS()) },
         onOpenExtensions = { navigator.push(Route.Extensions) },
         onOpenBuiltinZygisk = { navigator.push(Route.BuiltinZygisk) },
+        onOpenTerminal = { navigator.push(Route.Terminal) },
         onAvatarChanged = viewModel::setAvatarUpdatedAt,
         onSetAvatarIconHidden = viewModel::setAvatarIconHidden,
         onSetTelegramAvatarUsername = viewModel::setTelegramAvatarUsername,

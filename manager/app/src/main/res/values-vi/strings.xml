@@ -460,4 +460,33 @@
     <string name="kaorios_settings_modules">Module &amp; Hành vi</string>
     <string name="kaorios_settings_about">Chẩn đoán &amp; Thông tin</string>
     <string name="update_sources_default_name">Bản phát hành WaguriSU</string>
+
+    <string name="terminal_title">Terminal</string>
+    <string name="terminal_summary">Chạy lệnh shell với công tắc bật/tắt quyền root</string>
+    <string name="terminal_root_switch_title">Quyền Root</string>
+    <string name="terminal_root_mode_badge">ROOT</string>
+    <string name="terminal_user_mode_badge">USER</string>
+    <string name="terminal_switching_shell">Đang chuyển shell…</string>
+    <string name="terminal_switched_root">Đã chuyển sang shell ROOT (uid=%1$d)</string>
+    <string name="terminal_switched_user">Đã chuyển sang shell thường (%1$s, uid=%2$d)</string>
+    <string name="terminal_root_unavailable">Không có quyền root — giữ nguyên shell thường</string>
+    <string name="terminal_session_ready_root">WaguriSU Terminal · Shell ROOT (uid=%1$d)</string>
+    <string name="terminal_session_ready_user">WaguriSU Terminal · Shell thường (%1$s, uid=%2$d)</string>
+    <string name="terminal_session_exited">Shell đã thoát (mã %1$d) — đang khởi động lại…</string>
+    <string name="terminal_session_restarted">Đã khởi động lại phiên</string>
+    <string name="terminal_input_hint">Nhập lệnh…</string>
+    <string name="terminal_stdin_hint">Gửi dữ liệu cho tiến trình đang chạy…</string>
+    <string name="terminal_action_run">Chạy</string>
+    <string name="terminal_action_stop">Dừng</string>
+    <string name="terminal_action_clear">Xóa màn hình</string>
+    <string name="terminal_action_copy">Sao chép</string>
+    <string name="terminal_action_restart">Khởi động lại phiên</string>
+    <string name="terminal_copied">Đã sao chép kết quả</string>
+    <string name="terminal_line_copied">Đã sao chép dòng</string>
+    <string name="terminal_nothing_to_copy">Không có nội dung để sao chép</string>
+    <string name="terminal_exit_code">[mã thoát %1$d]</string>
+    <string name="terminal_interrupted">^C (đã dừng)</string>
+    <string name="terminal_history_prev">Lệnh trước</string>
+    <string name="terminal_history_next">Lệnh tiếp</string>
+    <string name="terminal_empty_hint">Bật/tắt công tắc Root phía trên để chuyển giữa shell # root và $ thường.</string>
 </resources>

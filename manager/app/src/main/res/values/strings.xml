@@ -2027,4 +2027,33 @@
     <string name="kaorios_settings_security">Security &amp; Root</string>
     <string name="kaorios_settings_modules">Modules &amp; Behavior</string>
     <string name="kaorios_settings_about">Diagnostics &amp; About</string>
+
+    <string name="terminal_title">Terminal</string>
+    <string name="terminal_summary">Run shell commands with root on/off toggle</string>
+    <string name="terminal_root_switch_title">Root access</string>
+    <string name="terminal_root_mode_badge">ROOT</string>
+    <string name="terminal_user_mode_badge">USER</string>
+    <string name="terminal_switching_shell">Switching shell…</string>
+    <string name="terminal_switched_root">Switched to ROOT shell (uid=%1$d)</string>
+    <string name="terminal_switched_user">Switched to non-root shell (%1$s, uid=%2$d)</string>
+    <string name="terminal_root_unavailable">Root access unavailable — staying in non-root shell</string>
+    <string name="terminal_session_ready_root">WaguriSU Terminal · ROOT shell (uid=%1$d)</string>
+    <string name="terminal_session_ready_user">WaguriSU Terminal · Non-root shell (%1$s, uid=%2$d)</string>
+    <string name="terminal_session_exited">Shell exited (code %1$d) — restarting…</string>
+    <string name="terminal_session_restarted">Session restarted</string>
+    <string name="terminal_input_hint">Enter command…</string>
+    <string name="terminal_stdin_hint">Send input to running process…</string>
+    <string name="terminal_action_run">Run</string>
+    <string name="terminal_action_stop">Stop</string>
+    <string name="terminal_action_clear">Clear</string>
+    <string name="terminal_action_copy">Copy output</string>
+    <string name="terminal_action_restart">Restart session</string>
+    <string name="terminal_copied">Output copied to clipboard</string>
+    <string name="terminal_line_copied">Line copied</string>
+    <string name="terminal_nothing_to_copy">Nothing to copy</string>
+    <string name="terminal_exit_code">[exit %1$d]</string>
+    <string name="terminal_interrupted">^C (interrupted)</string>
+    <string name="terminal_history_prev">Previous command</string>
+    <string name="terminal_history_next">Next command</string>
+    <string name="terminal_empty_hint">Toggle Root above to switch between # root and $ user shells.</string>
 </resources>

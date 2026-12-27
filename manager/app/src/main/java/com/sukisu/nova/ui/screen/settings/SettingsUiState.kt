@@ -289,6 +289,7 @@ data class SettingsScreenActions(
     val onOpenSusfsConfig: () -> Unit,
     val onOpenExtensions: () -> Unit,
     val onOpenBuiltinZygisk: () -> Unit,
+    val onOpenTerminal: () -> Unit = {},
     val onAvatarChanged: (Long) -> Unit = {},
     val onSetAvatarIconHidden: (Boolean) -> Unit = {},
     val onSetTelegramAvatarUsername: (String) -> Unit = {},

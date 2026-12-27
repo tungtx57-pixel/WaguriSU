@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -745,6 +746,20 @@ fun SettingPagerMiuix(
                             .fillMaxWidth(),
                         colors = backgroundAwareCardColors(),
                     ) {
+                        val terminalTitle = stringResource(R.string.terminal_title)
+                        ArrowPreference(
+                            title = terminalTitle,
+                            summary = stringResource(R.string.terminal_summary),
+                            startAction = {
+                                Icon(
+                                    Icons.Rounded.Terminal,
+                                    modifier = Modifier.padding(end = 6.dp),
+                                    contentDescription = terminalTitle,
+                                    tint = colorScheme.onBackground,
+                                )
+                            },
+                            onClick = actions.onOpenTerminal,
+                        )
                         ArrowPreference(
                             title = customText(CustomTextKey.SETTING_SEND_LOG),
                             startAction = {

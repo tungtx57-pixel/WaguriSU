@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -134,6 +135,7 @@ fun HomePagerMiuix(
                 scrollBehavior = scrollBehavior,
                 backdrop = backdrop,
                 onOpenThemeStore = actions.onOpenThemeStore,
+                onOpenTerminal = actions.onOpenTerminal,
             )
         },
         popupHost = { },
@@ -401,6 +403,7 @@ private fun TopBar(
     scrollBehavior: ScrollBehavior,
     backdrop: LayerBackdrop?,
     onOpenThemeStore: () -> Unit = {},
+    onOpenTerminal: () -> Unit = {},
 ) {
     val barColor = if (backdrop != null || LocalBackgroundImagePath.current.isNotEmpty()) {
         Color.Transparent
@@ -421,6 +424,13 @@ private fun TopBar(
                 }
             },
             actions = {
+                GlassIconButton(onClick = onOpenTerminal) {
+                    Icon(
+                        imageVector = Icons.Rounded.Terminal,
+                        contentDescription = stringResource(R.string.terminal_title),
+                        tint = colorScheme.onBackground
+                    )
+                }
                 RebootListPopupMiuix()
             },
             scrollBehavior = scrollBehavior
