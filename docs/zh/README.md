@@ -1,112 +1,95 @@
-# SukiSU Nova
-<img align='right' src='SukiSU-mini.svg' width='220px' alt="SukiSU Nova logo">
+# WaguriSU
 
-**简体中文** [English](.././README.md) |
+<img align="right" src="../wagurisu-logo.png" width="180px" alt="WaguriSU logo">
 
-一个 Android 上基于内核的 root 方案，由 [`tiann/KernelSU`](https://github.com/tiann/KernelSU) 进化而来，添加了一些有趣的变更。
+[English](../../README.md) | [Tiếng Việt](../vi/README.md) | **简体中文**
 
-[![最新发行](https://img.shields.io/github/v/release/SukiSU-Nova/SukiSU-Nova?label=Release&logo=github)](https://github.com/SukiSU-Nova/SukiSU-Nova/releases/latest)
-[![频道](https://img.shields.io/badge/Follow-Telegram-blue.svg?logo=telegram)](https://t.me/Sukiksu)
-[![协议: GPL 3.0 or later](https://img.shields.io/badge/License-GPL%203.0%20or%20later-orange.svg?logo=gnu)](https://www.gnu.org/licenses/gpl-3.0.html)
-[![GitHub 协议](https://img.shields.io/github/license/SukiSU-Nova/SukiSU-Nova?logo=gnu)](/LICENSE)
+一个基于内核的 Android Root 方案，分叉自 **SukiSU-Nova**（演进自 [`tiann/KernelSU`](https://github.com/tiann/KernelSU)），采用全新的 **WaguriSU** 品牌与图标，新增独立的 **MIUIX (Kaorios)** 玻璃界面、横屏优化、Telegram 头像获取以及原生 GitHub Actions CI/CD 流程。
+
+[![最新发行](https://img.shields.io/github/v/release/tungtx57-pixel/WaguriSU?label=Release&logo=github)](https://github.com/tungtx57-pixel/WaguriSU/releases/latest)
+[![CI 构建](https://img.shields.io/github/v/release/tungtx57-pixel/WaguriSU?include_prereleases&label=CI%20Build&logo=githubactions)](https://github.com/tungtx57-pixel/WaguriSU/releases/tag/manager-ci)
+[![CI 状态](https://github.com/tungtx57-pixel/WaguriSU/actions/workflows/ci.yml/badge.svg)](https://github.com/tungtx57-pixel/WaguriSU/actions/workflows/ci.yml)
+[![协议: GPL 3.0 or later](https://img.shields.io/badge/License-GPL%203.0%20or%20later-orange.svg?logo=gnu)](../../LICENSE)
+
+---
 
 ## 特性
 
-1. 基于内核的 `su` 和权限管理。
-2. [App Profile](https://sukisu.org/zh/guide/app-profile)：把 Root 权限关进笼子里。
-3. KPM 支持。
-4. 内置 Zygisk（NyaZygisk），无需另装 Zygisk 模块，首页直接显示运行状态。
-5. 主题商店：浏览、安装、投稿主题，支持多来源镜像、作者授权与审核。
-6. 内核扩展中心：CPU/vvar 伪装、AVC 日志伪装、版本伪装、SUSFS 与挂载视图隐藏，集中在一个入口。
-7. 内置 SUSFS 管理工具，支持一键配置 Root 隐藏。
-8. Miuix / Material 3 Expressive 双界面；支持 Miuix 开屏、模块横幅与排序、临时 Root 授权与无内核预览。
+1. **基于内核的 `su` 和权限管理**，支持 App Profile 隔离应用 Root 权限。
+2. **KPM（KernelPatch Module）支持**（需内核开启 `CONFIG_KPM=y`）。
+3. **内置 Zygisk（NyaZygisk）** — 无需另装 Zygisk 模块，首页直接显示运行状态。
+4. **内置 SUSFS 与内核扩展中心** — 集中管理 Root 隐藏、CPU/vvar 伪装、AVC 日志伪装、版本伪装与挂载视图隐藏。
+5. **主题商店** — 浏览、安装、投稿主题，支持多来源镜像与匿名访客凭据自动恢复。
+6. **三套独立界面模式**：
+   - **MIUIX (Kaorios)** — 参考 Kaorios Toolbox 的毛玻璃界面，配备悬浮玻璃底栏（`KaoriosGlassDock`）、Bento 首页仪表盘、优化掉帧的横屏 `GlassNavigationRail`（`640–899dp` 默认顶部胶囊，`>= 900dp` 默认侧边栏）以及平滑渐进模糊顶栏。
+   - **MIUIX** — 完整保留原版 SukiSU-Nova Miuix 界面。
+   - **Material 3 Expressive** — 现代 MD3E 界面。
+7. **Telegram 头像获取** — 直接输入 Telegram 用户名拉取并设置头像（无需 API Key）。
+8. **GitHub Actions CI 与内置更新器** — 默认读取本仓库 GitHub Releases（`v3.0.1` 正式版与 `manager-ci` 滚动版），并支持自动推送 APK 至 Telegram。
+
+## 应用包名
+
+| 渠道 | 应用名称 | 包名 |
+| --- | --- | --- |
+| 正式版 / `main` | `WaguriSU` | `tungtx0507.wagurisu` |
+| Pull Request 测试版 | `WaguriSU PR` | `tungtx0507.wagurisu.pr` |
 
 ## 兼容状态
 
-- SukiSU Nova 支持 GKI 2.0 设备（内核版本 5.10 以上）。
-- 旧内核也可兼容（最低 4.14+），但需要自行编译内核。
-- 通过更多反向移植，可支持 3.x 内核（3.4–3.18）。
-- 目前支持架构：`arm64-v8a`、`armeabi-v7a (bare)`、`X86_64`、`riscv64`。
-- **注意**：本项目自 `tiann/KernelSU` 分叉后独立演进，兼容性以本仓库实测为准，不再等同于 KernelSU 官方支持范围。
+- **GKI 2.0 设备**（`5.10+` 至 `android17-6.18-kg5` / `android17-6.18-kg6`）：推荐使用 LKM 模式。
+- **非 GKI / 旧内核**（`4.14+`，通过反向移植可支持 `3.4–3.18`）：需手动编译内核。
+- **支持架构**：`arm64-v8a`、`armeabi-v7a (bare)`、`x86_64`、`riscv64`。
+- **注意**：本项目自 `SukiSU-Nova` 与 `tiann/KernelSU` 分叉后独立演进，兼容性以本仓库实测为准。
 
 ## 内核兼容性状态
 
 | 场景 | 方式 | 说明 |
-|------|------|------|
-| GKI 设备（内核 5.10+） | 推荐使用LKM模式
-| 非 GKI / 旧内核（3.0+） | 手动编译内核 | 请参考网站集成指南
+| --- | --- | --- |
+| GKI 设备（内核 `5.10+`） | 推荐使用 LKM 模式 | 每次发行附带预编译 LKM |
+| 非 GKI / 旧内核（`4.14+`） | 手动编译内核 | 将 `kernel/` 集成到内核源码树 |
 | 需要使用 KPM 功能 | 需开启 `CONFIG_KPM=y` | 见下方「KPM 支持」 |
-
 
 ## KPM 支持
 
-基于 [KernelPatch](https://github.com/bmax121/KernelPatch) 开发，移除了与 KernelSU 重复的功能，仅保留 KPM 支持。
+基于 [KernelPatch](https://github.com/bmax121/KernelPatch) 开发，移除了与 KernelSU 重复的功能，仅保留 KPM 支持：
 
-**当前状态**：
-- ✅ 基础 KPM 加载已可用（需开启 `CONFIG_KPM=y`）
-- 🚧 APatch 兼容层仍在补齐（部分功能尚未合并）
-- ⚠️ Non-GKI 设备需额外开启 `CONFIG_KALLSYMS=y` 和 `CONFIG_KALLSYMS_ALL=y`
-- ⚠️ 内核低于 4.19 需从 4.19 的 `set_memory.h` 反向移植
+- 基础 KPM 加载已可用（需开启 `CONFIG_KPM=y`）。
+- Non-GKI 设备需额外开启 `CONFIG_KALLSYMS=y` 和 `CONFIG_KALLSYMS_ALL=y`。
+- 内核低于 `4.19` 需从 `4.19` 反向移植 `set_memory.h`。
+- 相关仓库：[ShirkNeko/SukiSU_KernelPatch_patch](https://github.com/ShirkNeko/SukiSU_KernelPatch_patch) 与 [udochina/KPM-Build-Anywhere](https://github.com/udochina/KPM-Build-Anywhere)。
 
-**开源仓库**：[ShirkNeko/SukiSU_KernelPatch_patch](https://github.com/ShirkNeko/SukiSU_KernelPatch_patch)  
-**KPM 模板**：[udochina/KPM-Build-Anywhere](https://github.com/udochina/KPM-Build-Anywhere)
+## 下载与发行
+
+- **稳定版**: [GitHub Releases (`latest`)](https://github.com/tungtx57-pixel/WaguriSU/releases/latest)
+- **滚动 CI 版**: [Pre-release (`manager-ci`)](https://github.com/tungtx57-pixel/WaguriSU/releases/tag/manager-ci)
+
+每次 tag 发布均包含按 ABI 分包并签名的 Manager APK（`arm64-v8a`、`armeabi-v7a`、`x86_64`、`riscv64`）、预编译 LKM `.ko`、`ksud`、`ksuinit` 与 `BuiltZygisk` 产物。
 
 ## 故障排除
 
-1. **KPM 加载失败？**  
-   确认内核已开启 `CONFIG_KPM=y`；Non-GKI 设备还需 `CONFIG_KALLSYMS=y` 和 `CONFIG_KALLSYMS_ALL=y`。
+1. **KPM 加载失败？** 确认内核已开启 `CONFIG_KPM=y`；Non-GKI 设备还需开启 `CONFIG_KALLSYMS=y` 和 `CONFIG_KALLSYMS_ALL=y`。
+2. **管理器无法识别 root？** 确认刷入的内核/LKM 与 WaguriSU 管理器版本匹配，并检查 `su` 是否在 `PATH` 中。
+3. **更新源异常？** 前往 设置 → 更新源，确认已选择内置的 **WaguriSU 发布页**。
 
-2. **管理器无法识别 root？**  
-   确认刷入的内核与管理器版本匹配，并检查 `su` 是否在 PATH 中。
+## CI/CD 文档
 
-3. **内核编译报错？**  
-   参考 [`guide/how-to-integrate.md`](guide/how-to-integrate.md)，并确认内核版本满足最低要求（4.14+）。
+参阅 [.github/CI.md](../../.github/CI.md) 了解 GitHub Actions 构建、签名、发行与 Telegram 推送流程。
 
-## 参与翻译
+## 参与贡献
 
-要将 SukiSU Nova 翻译成您的语言，或完善现有的翻译，请使用 [Weblate](https://hosted.weblate.org/projects/sukisu-ultra/)。
-
-<a href="https://hosted.weblate.org/engage/sukisu-ultra/"><img src="https://hosted.weblate.org/widget/sukisu-ultra/multi-auto.svg" alt="翻译状态"></a>
+欢迎通过 [Issues](https://github.com/tungtx57-pixel/WaguriSU/issues) 反馈问题，或通过 [Pull Requests](https://github.com/tungtx57-pixel/WaguriSU/pulls) 提交改进。
 
 ## 许可证
 
-- 目录 `kernel` 下所有文件为 [GPL-2.0-only](https://www.gnu.org/licenses/old-licenses/gpl-2.0.en.html)。
-- 有动漫人物图片表情包的这些文件 `ic_launcher(?!.*alt.*).*` 图标以特别的形式授权，怡子曰曰绘制，版权明风OuO所有。矢量化图标由本项目提供。详见 [`LICENSE_icon_English`](./LICENSE_icon_English) 与 [`LICENSE_icon_SC`](./LICENSE_icon_SC)。
-- 除上述文件及目录的其他部分均为 [GPL-3.0-or-later](https://www.gnu.org/licenses/gpl-3.0.html)。
-
-## 赞助
-
-- [ShirkNeko](https://afdian.com/a/shirkneko)（SukiSU 主要维护者）
-- [weishu](https://github.com/sponsors/tiann)（KernelSU 作者）
-
-<details>
-<summary>ShirkNeko 的赞助列表</summary>
-
-- [Ktouls](https://github.com/Ktouls) 非常感谢你给我带来的支持
-- [zaoqi123](https://github.com/zaoqi123) 请我喝奶茶也不错
-- [wswzgdg](https://github.com/wswzgdg) 非常感谢对此项目的支持
-- [yspbwx2010](https://github.com/yspbwx2010) 非常感谢
-- [DARKWWEE](https://github.com/DARKWWEE) 感谢老哥的 100 USDT
-- [Saksham Singla](https://github.com/TypeFlu) 网站的提供以及维护
-- [OukaroMF](https://github.com/OukaroMF) 网站域名捐赠
-
-</details>
+- `kernel/` 目录下所有文件遵循 [GPL-2.0-only](https://www.gnu.org/licenses/old-licenses/gpl-2.0.en.html)。
+- 其余部分遵循 [GPL-3.0-or-later](../../LICENSE)。
 
 ## 鸣谢
 
-- [KernelSU](https://github.com/tiann/KernelSU)：上游
-- [/xxksu](https://github.com/backslashxx/KernelSU) 内核兼容性支持参考
-- [susfs](https://gitlab.com/simonpunk/susfs4ksu)：隐藏内核补丁以及用户空间模组的 KernelSU 附件
-- [KernelPatch](https://github.com/bmax121/KernelPatch)：KernelPatch 是内核模块 APatch 实现的关键部分
-- NyaZygisk：内置 Zygisk 实现
-
-欢迎提交 PR；翻译请前往 [Weblate](https://hosted.weblate.org/projects/sukisu-ultra/)；问题反馈请开 [Issue](https://github.com/SukiSU-Nova/SukiSU-Nova/issues)。
-
-<details>
-<summary>KernelSU 的鸣谢</summary>
-
-- [kernel-assisted-superuser](https://git.zx2c4.com/kernel-assisted-superuser/about/)：KernelSU 的灵感。
-- [Magisk](https://github.com/topjohnwu/Magisk)：强大的 root 工具箱。
-- [genuine](https://github.com/brevent/genuine/)：apk v2 签名验证。
-- [Diamorphine](https://github.com/m0nad/Diamorphine)：一些 rootkit 技巧。
-</details>
+- **SukiSU-Nova**：WaguriSU 分叉的上游基线。
+- [KernelSU](https://github.com/tiann/KernelSU)：原始项目。
+- [/xxksu](https://github.com/backslashxx/KernelSU)：内核兼容性参考。
+- [susfs4ksu](https://gitlab.com/simonpunk/susfs4ksu)：隐藏内核补丁与用户空间模块。
+- [KernelPatch](https://github.com/bmax121/KernelPatch)：KPM 基础实现。
+- **NyaZygisk**：内置 Zygisk 实现。
+- [Miuix](https://github.com/compose-miuix-ui/miuix)：Compose Miuix 界面库。
