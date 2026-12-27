@@ -110,7 +110,7 @@ interface SettingsRepository {
     var updateSources: List<com.sukisu.nova.data.update.UpdateSourceConfig>
     /**
      * Pinned source id. An unset preference defaults to the built-in
-     * Codeberg source;
+     * WaguriSU GitHub source;
      * an explicitly unpinned value is empty and means automatic
      * (lowest-latency) selection.
      */

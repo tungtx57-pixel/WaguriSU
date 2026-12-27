@@ -459,4 +459,5 @@
     <string name="kaorios_settings_security">Bảo mật &amp; Root</string>
     <string name="kaorios_settings_modules">Module &amp; Hành vi</string>
     <string name="kaorios_settings_about">Chẩn đoán &amp; Thông tin</string>
+    <string name="update_sources_default_name">Bản phát hành WaguriSU</string>
 </resources>
