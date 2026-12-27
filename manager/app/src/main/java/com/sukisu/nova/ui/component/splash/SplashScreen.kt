@@ -73,7 +73,7 @@ fun SplashScreen(
     var splashDismissed by remember { mutableStateOf(false) }
     val currentOnDismissed by rememberUpdatedState(onDismissed)
 
-    val miuix = LocalUiMode.current == UiMode.Miuix
+    val miuix = LocalUiMode.current.isMiuixFamily
     val bgColor = if (miuix) MiuixTheme.colorScheme.background else MaterialTheme.colorScheme.background
     val fgColor = if (miuix) MiuixTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onBackground
     val surfaceColor = if (miuix) MiuixTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer

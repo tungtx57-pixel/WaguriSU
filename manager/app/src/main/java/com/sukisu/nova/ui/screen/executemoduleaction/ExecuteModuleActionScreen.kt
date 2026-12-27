@@ -93,7 +93,7 @@ fun ExecuteModuleActionScreen(
     )
 
     when (uiMode) {
-        UiMode.Miuix -> ExecuteModuleActionScreenMiuix(state, actions)
+        UiMode.Miuix, UiMode.KaoriosMiuix -> ExecuteModuleActionScreenMiuix(state, actions)
         UiMode.Material -> ExecuteModuleActionScreenMaterial(state, actions, snackbarHost)
     }
 }

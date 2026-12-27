@@ -1986,4 +1986,45 @@
     <string name="dynamic_wallpaper_frame_rate_auto">Auto</string>
     <string name="dynamic_wallpaper_playback_speed">Playback speed</string>
     <string name="dynamic_wallpaper_playback_scope">Applies to every dynamic wallpaper</string>
+
+    <string name="avatar_dialog_title">Profile Avatar</string>
+    <string name="avatar_dialog_summary">Pick an image from your gallery or fetch a Telegram profile photo.</string>
+    <string name="avatar_settings_title">Avatar &amp; Telegram Photo</string>
+    <string name="avatar_settings_summary">Choose from gallery or fetch by @username</string>
+    <string name="avatar_choose_gallery">Choose from Gallery</string>
+    <string name="avatar_telegram_hint">@username or t.me/username</string>
+    <string name="avatar_use_telegram">Use Telegram Avatar</string>
+    <string name="avatar_downloading">Downloading…</string>
+    <string name="avatar_remove">Remove Avatar</string>
+    <string name="avatar_hide_icon">Hide avatar icon on Home card</string>
+    <string name="avatar_custom_active">Custom avatar active</string>
+    <string name="avatar_default_active">Using default WaguriSU icon</string>
+    <string name="avatar_updated_success">Avatar updated</string>
+    <string name="avatar_removed_success">Avatar removed</string>
+    <string name="avatar_invalid_input">Enter a valid Telegram username or image URL</string>
+    <string name="avatar_fetch_failed">Failed to fetch avatar</string>
+    <string name="avatar_not_found">No public profile photo found on Telegram</string>
+    <string name="avatar_invalid_image">Selected file is not a valid image</string>
+
+    <string name="kaorios_copied">Copied</string>
+    <string name="kaorios_reset">Reset</string>
+    <string name="kaorios_device_name_edit_title">Custom device name</string>
+    <string name="kaorios_device_name_edit_hint">Shown on the Kaorios MIUIX Home card. Reset to use the system model.</string>
+    <string name="kaorios_hw_device">Device</string>
+    <string name="kaorios_hw_storage">Storage</string>
+    <string name="kaorios_hw_processor">Processor</string>
+    <string name="kaorios_hw_memory">Memory</string>
+    <string name="kaorios_cores_fmt">%1$d cores</string>
+    <string name="kaorios_granted_subtitle">Granted apps</string>
+    <string name="kaorios_installed_subtitle">Installed</string>
+    <string name="kaorios_software_section">System &amp; Kernel</string>
+    <string name="kaorios_links_section">Community &amp; Docs</string>
+    <string name="kaorios_filter_all">All</string>
+    <string name="kaorios_filter_enabled">Enabled</string>
+    <string name="kaorios_filter_updates">Updates</string>
+    <string name="kaorios_settings_appearance">Appearance &amp; Profile</string>
+    <string name="kaorios_settings_kernel">Kernel &amp; Extensions</string>
+    <string name="kaorios_settings_security">Security &amp; Root</string>
+    <string name="kaorios_settings_modules">Modules &amp; Behavior</string>
+    <string name="kaorios_settings_about">Diagnostics &amp; About</string>
 </resources>

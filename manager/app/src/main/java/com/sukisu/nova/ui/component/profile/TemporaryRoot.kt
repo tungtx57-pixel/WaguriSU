@@ -89,12 +89,12 @@ fun TemporaryRootPreferences() {
             }
         }
         when (LocalUiMode.current) {
-            UiMode.Miuix -> TemporaryRootCustomDurationMiuix(input, valid, onInput, { showCustom = false }, onConfirm)
+            UiMode.Miuix, UiMode.KaoriosMiuix -> TemporaryRootCustomDurationMiuix(input, valid, onInput, { showCustom = false }, onConfirm)
             UiMode.Material -> TemporaryRootCustomDurationMaterial(input, valid, onInput, { showCustom = false }, onConfirm)
         }
     }
     when (LocalUiMode.current) {
-        UiMode.Miuix -> TemporaryRootPreferencesMiuix(labels, durations.indexOf(minutes), onSelect)
+        UiMode.Miuix, UiMode.KaoriosMiuix -> TemporaryRootPreferencesMiuix(labels, durations.indexOf(minutes), onSelect)
         UiMode.Material -> TemporaryRootPreferencesMaterial(labels, durations.indexOf(minutes), onSelect)
     }
 }
@@ -117,7 +117,7 @@ internal fun temporaryRootOptions(includePermanent: Boolean): List<RootGrantOpti
 fun TemporaryRootControls(enabled: Boolean, granted: Boolean, onEnabledChange: (Boolean) -> Unit, onChoose: (Long?) -> Unit) {
     val options = temporaryRootOptions(includePermanent = false)
     when (LocalUiMode.current) {
-        UiMode.Miuix -> TemporaryRootControlsMiuix(enabled, granted, options, onEnabledChange, onChoose)
+        UiMode.Miuix, UiMode.KaoriosMiuix -> TemporaryRootControlsMiuix(enabled, granted, options, onEnabledChange, onChoose)
         UiMode.Material -> TemporaryRootControlsMaterial(enabled, granted, options, onEnabledChange, onChoose)
     }
 }
@@ -126,7 +126,7 @@ fun TemporaryRootControls(enabled: Boolean, granted: Boolean, onEnabledChange: (
 fun TemporaryRootGrantDialog(onDismiss: () -> Unit, onChoose: (Long?) -> Unit) {
     val options = temporaryRootOptions(includePermanent = true)
     when (LocalUiMode.current) {
-        UiMode.Miuix -> TemporaryRootGrantDialogMiuix(options, onDismiss, onChoose)
+        UiMode.Miuix, UiMode.KaoriosMiuix -> TemporaryRootGrantDialogMiuix(options, onDismiss, onChoose)
         UiMode.Material -> TemporaryRootGrantDialogMaterial(options, onDismiss, onChoose)
     }
 }

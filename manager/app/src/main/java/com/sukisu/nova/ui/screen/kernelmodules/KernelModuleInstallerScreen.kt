@@ -651,7 +651,7 @@ fun KernelModuleInstallerScreen() {
     )
 
     when (LocalUiMode.current) {
-        UiMode.Miuix -> KernelModuleInstallerMiuix(state = state, actions = actions)
+        UiMode.Miuix, UiMode.KaoriosMiuix -> KernelModuleInstallerMiuix(state = state, actions = actions)
         UiMode.Material -> KernelModuleInstallerMaterial(state = state, actions = actions)
     }
 }

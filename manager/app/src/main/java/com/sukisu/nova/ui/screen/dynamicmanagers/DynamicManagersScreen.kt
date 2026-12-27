@@ -124,6 +124,6 @@ fun DynamicManagersScreen() {
 
     when (LocalUiMode.current) {
         UiMode.Material -> DynamicManagersMaterial(state, currentManager, installedApps, apps, busy, error, actions)
-        UiMode.Miuix -> DynamicManagersMiuix(state, currentManager, installedApps, apps, busy, error, actions)
+        UiMode.Miuix, UiMode.KaoriosMiuix -> DynamicManagersMiuix(state, currentManager, installedApps, apps, busy, error, actions)
     }
 }

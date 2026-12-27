@@ -40,6 +40,10 @@ private const val KEY_PINNED_UPDATE_SOURCE = "pinned_update_source_id"
 /** Stored pin value meaning "explicitly automatic", as opposed to "never configured". */
 private const val PIN_AUTO = "auto"
 internal const val KEY_CUSTOM_HOME_TITLE = "custom_home_title"
+internal const val KEY_CUSTOM_AVATAR_UPDATED_AT = "custom_avatar_updated_at"
+internal const val KEY_AVATAR_ICON_HIDDEN = "avatar_icon_hidden"
+internal const val KEY_TELEGRAM_AVATAR_USERNAME = "telegram_avatar_username"
+internal const val KEY_CUSTOM_DEVICE_NAME = "custom_device_name"
 internal const val KEY_CUSTOM_TEXTS = "custom_texts"
 internal const val KEY_HOME_CARD_IMAGE_PATH = "home_card_image_path"
 internal const val KEY_DYNAMIC_WALLPAPER_FPS = "dynamic_wallpaper_fps"
@@ -252,6 +256,22 @@ class SettingsRepositoryImpl : SettingsRepository {
     override var customHomeTitle: String
         get() = prefs.getString(KEY_CUSTOM_HOME_TITLE, "") ?: ""
         set(value) = prefs.edit { putString(KEY_CUSTOM_HOME_TITLE, value.trim()) }
+
+    override var customAvatarUpdatedAt: Long
+        get() = prefs.getLong(KEY_CUSTOM_AVATAR_UPDATED_AT, 0L)
+        set(value) = prefs.edit { putLong(KEY_CUSTOM_AVATAR_UPDATED_AT, value) }
+
+    override var avatarIconHidden: Boolean
+        get() = prefs.getBoolean(KEY_AVATAR_ICON_HIDDEN, false)
+        set(value) = prefs.edit { putBoolean(KEY_AVATAR_ICON_HIDDEN, value) }
+
+    override var telegramAvatarUsername: String
+        get() = prefs.getString(KEY_TELEGRAM_AVATAR_USERNAME, "") ?: ""
+        set(value) = prefs.edit { putString(KEY_TELEGRAM_AVATAR_USERNAME, value.trim()) }
+
+    override var customDeviceName: String
+        get() = prefs.getString(KEY_CUSTOM_DEVICE_NAME, "") ?: ""
+        set(value) = prefs.edit { putString(KEY_CUSTOM_DEVICE_NAME, value.trim()) }
 
     override var customTexts: Map<String, String>
         get() {

@@ -16,7 +16,7 @@ fun SusMapsContent(
     onReset: (() -> Unit)? = null
 ) {
     when (LocalUiMode.current) {
-        UiMode.Miuix -> SusMapsContentMiuix(
+        UiMode.Miuix, UiMode.KaoriosMiuix -> SusMapsContentMiuix(
             susMaps = susMaps,
             isLoading = isLoading,
             onAddSusMap = onAddSusMap,

@@ -16,7 +16,7 @@ fun ConfirmDialog(
     isLoading: Boolean = false
 ) {
     when (LocalUiMode.current) {
-        UiMode.Miuix -> ConfirmDialogMiuix(
+        UiMode.Miuix, UiMode.KaoriosMiuix -> ConfirmDialogMiuix(
             showDialog = showDialog,
             onDismiss = onDismiss,
             onConfirm = onConfirm,

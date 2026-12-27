@@ -418,4 +418,45 @@
     <string name="temporary_root_custom_range">Nhập từ 1-10080 phút (lên đến 7 ngày)</string>
     <string name="theme_store_install_local">Cài đặt từ tệp</string>
     <string name="theme_store_search">Tìm kiếm các chủ đề, tác giả hoặc nhãn</string>
+
+    <string name="avatar_dialog_title">Ảnh đại diện</string>
+    <string name="avatar_dialog_summary">Chọn ảnh từ thư viện hoặc lấy ảnh đại diện từ Telegram.</string>
+    <string name="avatar_settings_title">Ảnh đại diện &amp; Telegram</string>
+    <string name="avatar_settings_summary">Chọn từ thư viện hoặc lấy theo @username</string>
+    <string name="avatar_choose_gallery">Chọn từ thư viện</string>
+    <string name="avatar_telegram_hint">@username hoặc t.me/username</string>
+    <string name="avatar_use_telegram">Lấy ảnh Telegram</string>
+    <string name="avatar_downloading">Đang tải…</string>
+    <string name="avatar_remove">Xóa ảnh đại diện</string>
+    <string name="avatar_hide_icon">Ẩn biểu tượng ảnh đại diện ở trang chủ</string>
+    <string name="avatar_custom_active">Đang dùng ảnh đại diện tùy chỉnh</string>
+    <string name="avatar_default_active">Đang dùng icon WaguriSU mặc định</string>
+    <string name="avatar_updated_success">Đã cập nhật ảnh đại diện</string>
+    <string name="avatar_removed_success">Đã xóa ảnh đại diện</string>
+    <string name="avatar_invalid_input">Nhập username Telegram hoặc URL ảnh hợp lệ</string>
+    <string name="avatar_fetch_failed">Không thể tải ảnh đại diện</string>
+    <string name="avatar_not_found">Không tìm thấy ảnh đại diện công khai trên Telegram</string>
+    <string name="avatar_invalid_image">Tệp không phải là ảnh hợp lệ</string>
+
+    <string name="kaorios_copied">Đã sao chép</string>
+    <string name="kaorios_reset">Đặt lại</string>
+    <string name="kaorios_device_name_edit_title">Đổi tên thiết bị</string>
+    <string name="kaorios_device_name_edit_hint">Hiển thị trên thẻ trang chủ Kaorios MIUIX. Đặt lại để dùng tên mặc định.</string>
+    <string name="kaorios_hw_device">Thiết bị</string>
+    <string name="kaorios_hw_storage">Bộ nhớ</string>
+    <string name="kaorios_hw_processor">Vi xử lý</string>
+    <string name="kaorios_hw_memory">RAM</string>
+    <string name="kaorios_cores_fmt">%1$d nhân</string>
+    <string name="kaorios_granted_subtitle">Ứng dụng đã cấp</string>
+    <string name="kaorios_installed_subtitle">Đã cài đặt</string>
+    <string name="kaorios_software_section">Hệ thống &amp; Kernel</string>
+    <string name="kaorios_links_section">Cộng đồng &amp; Tài liệu</string>
+    <string name="kaorios_filter_all">Tất cả</string>
+    <string name="kaorios_filter_enabled">Đang bật</string>
+    <string name="kaorios_filter_updates">Cập nhật</string>
+    <string name="kaorios_settings_appearance">Giao diện &amp; Hồ sơ</string>
+    <string name="kaorios_settings_kernel">Kernel &amp; Mở rộng</string>
+    <string name="kaorios_settings_security">Bảo mật &amp; Root</string>
+    <string name="kaorios_settings_modules">Module &amp; Hành vi</string>
+    <string name="kaorios_settings_about">Chẩn đoán &amp; Thông tin</string>
 </resources>

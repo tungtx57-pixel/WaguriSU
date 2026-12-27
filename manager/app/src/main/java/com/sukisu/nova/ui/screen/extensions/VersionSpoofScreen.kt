@@ -25,7 +25,7 @@ fun VersionSpoofScreen() {
         onReset = { model.apply(reset = true) },
         onReload = model::reload,
     )
-    if (LocalUiMode.current == UiMode.Miuix) {
+    if (LocalUiMode.current.isMiuixFamily) {
         VersionSpoofMiuix(state, actions, model.managerVersion, model.managerUapi)
     } else {
         VersionSpoofMaterial(state, actions, model.managerVersion, model.managerUapi)

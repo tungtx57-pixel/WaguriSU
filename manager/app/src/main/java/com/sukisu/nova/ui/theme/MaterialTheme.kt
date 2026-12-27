@@ -26,7 +26,7 @@ fun AiAssistantMaterialTheme(
 ) {
     when (uiMode) {
         UiMode.Material -> content()
-        UiMode.Miuix -> MaterialExpressivePalette(content)
+        UiMode.Miuix, UiMode.KaoriosMiuix -> MaterialExpressivePalette(content)
     }
 }
 

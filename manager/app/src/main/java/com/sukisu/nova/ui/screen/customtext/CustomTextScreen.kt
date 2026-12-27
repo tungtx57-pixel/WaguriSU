@@ -118,7 +118,7 @@ fun CustomTextScreen(
     }
 
     when (LocalUiMode.current) {
-        UiMode.Miuix -> {
+        UiMode.Miuix, UiMode.KaoriosMiuix -> {
             CustomTextScreenMiuix(
                 customTexts = uiState.customTexts,
                 onBack = { navigator.pop() },
@@ -375,7 +375,7 @@ private fun CustomTextEditDialog(
     val hintRes = if (hasVariables) R.string.custom_text_variable_hint else R.string.custom_text_edit_hint
 
     when (LocalUiMode.current) {
-        UiMode.Miuix -> {
+        UiMode.Miuix, UiMode.KaoriosMiuix -> {
             WindowDialog(
                 show = true,
                 title = stringResource(R.string.custom_text_edit_title) + " - " + stringResource(key.nameRes),

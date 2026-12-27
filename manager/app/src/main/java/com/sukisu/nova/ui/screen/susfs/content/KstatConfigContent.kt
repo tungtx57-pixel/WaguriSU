@@ -21,7 +21,7 @@ fun KstatConfigContent(
     onUpdateKstatFullClone: (String) -> Unit
 ) {
     when (LocalUiMode.current) {
-        UiMode.Miuix -> KstatConfigContentMiuix(
+        UiMode.Miuix, UiMode.KaoriosMiuix -> KstatConfigContentMiuix(
             kstatConfigs = kstatConfigs,
             addKstatPaths = addKstatPaths,
             isLoading = isLoading,

@@ -19,7 +19,7 @@ fun KpmDetailScreen(navigator: Navigator, moduleId: String) {
         if (state.finished) navigator.pop()
     }
     when (LocalUiMode.current) {
-        UiMode.Miuix -> KpmDetailMiuix(navigator, viewModel, state)
+        UiMode.Miuix, UiMode.KaoriosMiuix -> KpmDetailMiuix(navigator, viewModel, state)
         UiMode.Material -> KpmDetailMaterial(navigator, viewModel, state)
     }
 }

@@ -42,7 +42,7 @@ fun ExtensionsScreen() {
     }
 
     when (LocalUiMode.current) {
-        UiMode.Miuix -> ExtensionsScreenMiuix(
+        UiMode.Miuix, UiMode.KaoriosMiuix -> ExtensionsScreenMiuix(
             state = state,
             onBack = { navigator.pop() },
             onRefresh = viewModel::refresh,

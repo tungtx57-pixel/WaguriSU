@@ -175,7 +175,7 @@ fun KpmScreen(navigator: Navigator, bottomInnerPadding: Dp = 0.dp) {
         }
     )
     when (LocalUiMode.current) {
-        UiMode.Miuix -> KpmMiuix(viewModel, actions, bottomInnerPadding)
+        UiMode.Miuix, UiMode.KaoriosMiuix -> KpmMiuix(viewModel, actions, bottomInnerPadding)
         UiMode.Material -> KpmMaterial(viewModel, actions, bottomInnerPadding)
     }
 }

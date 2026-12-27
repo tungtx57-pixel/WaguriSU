@@ -74,7 +74,7 @@ fun AppearanceOverlayDialog(
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
-    val miuix = LocalUiMode.current == UiMode.Miuix
+    val miuix = LocalUiMode.current.isMiuixFamily
     var text by rememberSaveable(initialJson) {
         mutableStateOf(
             if (initialJson.isBlank()) {
@@ -182,7 +182,7 @@ fun AppearanceOverlayDialog(
     }
 
     when (LocalUiMode.current) {
-        UiMode.Miuix -> OverlayDialog(
+        UiMode.Miuix, UiMode.KaoriosMiuix -> OverlayDialog(
             show = true,
             title = stringResource(R.string.appearance_overlay_dialog_title),
             summary = stringResource(R.string.appearance_overlay_dialog_message),

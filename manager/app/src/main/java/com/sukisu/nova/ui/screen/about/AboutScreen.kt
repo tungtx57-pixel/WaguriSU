@@ -64,7 +64,7 @@ fun AboutScreen() {
     // The Material 3 Expressive page is shared by both skins; the Miuix skin has no Material theme above it.
     when (LocalUiMode.current) {
         UiMode.Material -> AboutScreenMaterial(state, actions)
-        UiMode.Miuix -> MiuixSkinMaterialTheme { AboutScreenMaterial(state, actions) }
+        UiMode.Miuix, UiMode.KaoriosMiuix -> MiuixSkinMaterialTheme { AboutScreenMaterial(state, actions) }
     }
 }
 

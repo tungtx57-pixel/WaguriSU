@@ -18,7 +18,7 @@ fun SusPathsContent(
     onReset: (() -> Unit)? = null
 ) {
     when (LocalUiMode.current) {
-        UiMode.Miuix -> SusPathsContentMiuix(
+        UiMode.Miuix, UiMode.KaoriosMiuix -> SusPathsContentMiuix(
             susPaths = susPaths,
             isLoading = isLoading,
             onAddPath = onAddPath,

@@ -21,6 +21,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material.icons.automirrored.rounded.Rule
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Adb
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.BugReport
@@ -55,6 +56,7 @@ import com.sukisu.nova.R
 import com.sukisu.nova.ui.UiMode
 import com.sukisu.nova.ui.component.KsuIsValid
 import com.sukisu.nova.ui.component.Storefront
+import com.sukisu.nova.ui.component.avatar.AvatarPickerDialog
 import com.sukisu.nova.ui.component.dialog.rememberLoadingDialog
 import com.sukisu.nova.ui.component.miuix.AppCard
 import com.sukisu.nova.ui.component.miuix.AppScaffold
@@ -125,6 +127,18 @@ fun SettingPagerMiuix(
     val loadingDialog = rememberLoadingDialog()
     val showUninstallDialog = rememberSaveable { mutableStateOf(false) }
     val showSendLogDialog = rememberSaveable { mutableStateOf(false) }
+    val showAvatarDialog = rememberSaveable { mutableStateOf(false) }
+
+    AvatarPickerDialog(
+        show = showAvatarDialog.value,
+        avatarUpdatedAt = uiState.customAvatarUpdatedAt,
+        avatarIconHidden = uiState.avatarIconHidden,
+        initialTelegramUsername = uiState.telegramAvatarUsername,
+        onDismiss = { showAvatarDialog.value = false },
+        onAvatarChanged = actions.onAvatarChanged,
+        onAvatarIconHiddenChange = actions.onSetAvatarIconHidden,
+        onTelegramUsernameSaved = actions.onSetTelegramAvatarUsername,
+    )
 
     // ksud finishes the handover in the background; the dialog only asks how to finish it,
     // with the same reboot entries the Home page's menu offers. The action is created out
@@ -221,7 +235,7 @@ fun SettingPagerMiuix(
                         OverlayDropdownPreference(
                             title = customText(CustomTextKey.SETTING_UI_MODE),
                             summary = stringResource(id = R.string.settings_ui_mode_summary),
-                            items = UiMode.entries.map { it.name },
+                            items = UiMode.entries.map { it.displayName },
                             startAction = {
                                 Icon(
                                     Icons.Rounded.DisplaySettings,
@@ -230,8 +244,21 @@ fun SettingPagerMiuix(
                                     tint = colorScheme.onBackground
                                 )
                             },
-                            selectedIndex = if (uiState.uiMode == UiMode.Material.value) 1 else 0,
+                            selectedIndex = UiMode.entries.indexOf(UiMode.fromValue(uiState.uiMode)).coerceAtLeast(0),
                             onSelectedIndexChange = actions.onSetUiModeIndex
+                        )
+                        ArrowPreference(
+                            title = stringResource(R.string.avatar_settings_title),
+                            summary = stringResource(R.string.avatar_settings_summary),
+                            startAction = {
+                                Icon(
+                                    Icons.Rounded.AccountCircle,
+                                    modifier = Modifier.padding(end = 6.dp),
+                                    contentDescription = stringResource(R.string.avatar_settings_title),
+                                    tint = colorScheme.onBackground
+                                )
+                            },
+                            onClick = { showAvatarDialog.value = true }
                         )
                         val languageSystemLabel = stringResource(id = R.string.settings_language_system)
                         val languageTags = remember { listOf(LocaleHelper.SYSTEM) + LocaleHelper.SUPPORTED_TAGS }

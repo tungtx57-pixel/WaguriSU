@@ -98,7 +98,7 @@ object ThemeController {
         val uiMode = repo.uiMode
         var colorModeValue = repo.themeMode
 
-        if (uiMode == "miuix") {
+        if (UiMode.fromValue(uiMode).isMiuixFamily) {
             val miuixMonet = repo.miuixMonet
             val colorMode = ColorMode.fromValue(colorModeValue)
             colorModeValue = if (!miuixMonet && colorMode.isMonet) {
@@ -145,6 +145,11 @@ fun KernelSUTheme(
 
     when (uiMode) {
         UiMode.Miuix -> MiuixKernelSUTheme(
+            appSettings = appSettings,
+            content = content
+        )
+
+        UiMode.KaoriosMiuix -> com.sukisu.nova.ui.kaorios.KaoriosMiuixTheme(
             appSettings = appSettings,
             content = content
         )

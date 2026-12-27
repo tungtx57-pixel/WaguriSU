@@ -148,7 +148,7 @@ fun UmountManagerScreen() {
     )
 
     when (LocalUiMode.current) {
-        UiMode.Miuix -> UmountManagerMiuix(
+        UiMode.Miuix, UiMode.KaoriosMiuix -> UmountManagerMiuix(
             state = state,
             actions = actions
         )

@@ -84,7 +84,7 @@ fun KpmPatchSelectionDialog(
     onOptionSelected: (KpmPatchOption) -> Unit
 ) {
     when (LocalUiMode.current) {
-        UiMode.Miuix -> KpmPatchSelectionDialogMiuix(
+        UiMode.Miuix, UiMode.KaoriosMiuix -> KpmPatchSelectionDialogMiuix(
             show = show,
             currentOption = currentOption,
             onDismiss = onDismiss,

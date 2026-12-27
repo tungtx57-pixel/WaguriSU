@@ -46,7 +46,7 @@ fun AppProfileTemplateScreen() {
     LaunchedEffect(Unit) {
         navigator.observeResult<Boolean>(requestKey).collect { success ->
             if (success) {
-                if (uiMode == UiMode.Miuix) {
+                if (uiMode.isMiuixFamily) {
                     navigator.clearResult(requestKey)
                 }
                 viewModel.fetchTemplates()
@@ -110,7 +110,7 @@ fun AppProfileTemplateScreen() {
         },
         onCreateTemplate = {
             when (uiMode) {
-                UiMode.Miuix -> navigator.navigateForResult(
+                UiMode.Miuix, UiMode.KaoriosMiuix -> navigator.navigateForResult(
                     Route.TemplateEditor(TemplateViewModel.TemplateInfo(), false),
                     requestKey,
                 )
@@ -122,7 +122,7 @@ fun AppProfileTemplateScreen() {
         },
         onOpenTemplate = { template ->
             when (uiMode) {
-                UiMode.Miuix -> navigator.navigateForResult(
+                UiMode.Miuix, UiMode.KaoriosMiuix -> navigator.navigateForResult(
                     Route.TemplateEditor(template, !template.local),
                     requestKey,
                 )
@@ -135,7 +135,7 @@ fun AppProfileTemplateScreen() {
     )
 
     when (uiMode) {
-        UiMode.Miuix -> AppProfileTemplateScreenMiuix(
+        UiMode.Miuix, UiMode.KaoriosMiuix -> AppProfileTemplateScreenMiuix(
             state = uiState,
             actions = actions,
             snackBarHost = miuixSnackbarHost,

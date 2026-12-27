@@ -16,6 +16,6 @@ fun PriorityUidFilterContent(
 ) {
     when (LocalUiMode.current) {
         UiMode.Material -> PriorityUidFilterContentMaterial(packages, isLoading, onSelectApps, onApply, onClear)
-        UiMode.Miuix -> PriorityUidFilterContentMiuix(packages, isLoading, onSelectApps, onApply, onClear)
+        UiMode.Miuix, UiMode.KaoriosMiuix -> PriorityUidFilterContentMiuix(packages, isLoading, onSelectApps, onApply, onClear)
     }
 }

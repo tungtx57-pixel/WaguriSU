@@ -100,6 +100,10 @@ class SettingsViewModel(
         interactionSectionExpanded = repo.interactionSectionExpanded,
         detailsSectionExpanded = repo.detailsSectionExpanded,
         customHomeTitle = repo.customHomeTitle,
+        customAvatarUpdatedAt = repo.customAvatarUpdatedAt,
+        avatarIconHidden = repo.avatarIconHidden,
+        telegramAvatarUsername = repo.telegramAvatarUsername,
+        customDeviceName = repo.customDeviceName,
         customTexts = repo.customTexts,
         themeStoreBaseUrl = repo.themeStoreBaseUrl,
         themeStoreToken = repo.themeStoreToken,
@@ -268,6 +272,10 @@ class SettingsViewModel(
                     interactionSectionExpanded = repo.interactionSectionExpanded,
                     detailsSectionExpanded = repo.detailsSectionExpanded,
                     customHomeTitle = repo.customHomeTitle,
+                    customAvatarUpdatedAt = repo.customAvatarUpdatedAt,
+                    avatarIconHidden = repo.avatarIconHidden,
+                    telegramAvatarUsername = repo.telegramAvatarUsername,
+                    customDeviceName = repo.customDeviceName,
                     customTexts = repo.customTexts,
                     adaptiveThemeActive = AdaptiveThemeStore.isActive(repo),
                     adaptiveDraftLightCaptured = AdaptiveThemeStore.loadDraft(repo)?.light != null,
@@ -1993,7 +2001,7 @@ homePillScale = if (options.homeCardDisplay) source.homePillScale else null,
         var swipeDismiss = repo.enableSwipeDismiss
 
         if (options.interfaceMode) {
-            targetUiMode = data.uiMode?.takeIf { it == "miuix" || it == "material" } ?: current.uiMode
+            targetUiMode = data.uiMode?.takeIf { value -> com.sukisu.nova.ui.UiMode.entries.any { it.value == value } } ?: current.uiMode
             repo.uiMode = targetUiMode
         }
 
@@ -3192,12 +3200,35 @@ homePillScale = repo.homePillScale,
         _uiState.update { it.copy(checkUpdate = enabled) }
     }
 
+    fun setAvatarUpdatedAt(timestamp: Long) {
+        repo.customAvatarUpdatedAt = timestamp
+        _uiState.update { it.copy(customAvatarUpdatedAt = timestamp) }
+    }
+
+    fun setAvatarIconHidden(hidden: Boolean) {
+        repo.avatarIconHidden = hidden
+        _uiState.update { it.copy(avatarIconHidden = hidden) }
+    }
+
+    fun setTelegramAvatarUsername(username: String) {
+        val clean = username.trim()
+        repo.telegramAvatarUsername = clean
+        _uiState.update { it.copy(telegramAvatarUsername = clean) }
+    }
+
+    fun setCustomDeviceName(name: String) {
+        val clean = name.trim()
+        repo.customDeviceName = clean
+        _uiState.update { it.copy(customDeviceName = clean) }
+    }
+
     fun setUiMode(mode: String) {
-        val oldMode = repo.uiMode
+        val oldUiMode = com.sukisu.nova.ui.UiMode.fromValue(repo.uiMode)
+        val newUiMode = com.sukisu.nova.ui.UiMode.fromValue(mode)
         val currentThemeMode = repo.themeMode
 
-        val newThemeMode = when (oldMode) {
-            "material" if mode == "miuix" -> {
+        val newThemeMode = when {
+            oldUiMode == com.sukisu.nova.ui.UiMode.Material && newUiMode.isMiuixFamily -> {
                 val colorMode = ColorMode.fromValue(currentThemeMode)
                 val baseMode = if (colorMode == ColorMode.DARK_AMOLED) 2 else currentThemeMode
                 if (repo.miuixMonet && !colorMode.isMonet) {
@@ -3207,7 +3238,7 @@ homePillScale = repo.homePillScale,
                 } else baseMode
             }
 
-            "miuix" if mode == "material" -> {
+            oldUiMode.isMiuixFamily && newUiMode == com.sukisu.nova.ui.UiMode.Material -> {
                 val colorMode = ColorMode.fromValue(currentThemeMode)
                 if (colorMode.isMonet) {
                     colorMode.toNonMonetMode()
@@ -3383,7 +3414,7 @@ homePillScale = repo.homePillScale,
 
     fun setThemeMode(mode: Int) {
         val currentUiMode = repo.uiMode
-        val effectiveMode = if (currentUiMode == "miuix" && _uiState.value.miuixMonet) {
+        val effectiveMode = if (com.sukisu.nova.ui.UiMode.fromValue(currentUiMode).isMiuixFamily && _uiState.value.miuixMonet) {
             mode + 3
         } else {
             mode

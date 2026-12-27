@@ -19,7 +19,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 internal fun RuntimeInfoContent(info: SuSFSRuntimeInfo?) {
-    val miuix = LocalUiMode.current == UiMode.Miuix
+    val miuix = LocalUiMode.current.isMiuixFamily
     val unknown = stringResource(R.string.susfs_runtime_unknown)
     val variant = when (info?.variant?.trim()?.lowercase()?.replace("_", "-")?.removeSuffix("-lkm")) {
         "gki" -> "GKI"

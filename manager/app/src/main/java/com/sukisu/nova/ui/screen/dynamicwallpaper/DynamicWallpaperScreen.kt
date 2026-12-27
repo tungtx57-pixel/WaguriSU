@@ -365,7 +365,7 @@ fun DynamicWallpaperScreen(card: Boolean = false) {
             when (LocalUiMode.current) {
                 // Keep the control surfaces opaque on the preview page; they sit over live media,
                 // not over the app's shared background, so the card alpha setting must not apply.
-                UiMode.Miuix -> CompositionLocalProvider(LocalBackgroundImagePath provides "") {
+                UiMode.Miuix, UiMode.KaoriosMiuix -> CompositionLocalProvider(LocalBackgroundImagePath provides "") {
                     DynamicWallpaperScreenMiuix(state, actions)
                 }
                 UiMode.Material -> CompositionLocalProvider(LocalBackgroundImagePath provides "") {

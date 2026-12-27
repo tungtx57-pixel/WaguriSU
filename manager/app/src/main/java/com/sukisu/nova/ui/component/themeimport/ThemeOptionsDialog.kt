@@ -129,7 +129,7 @@ fun ThemeOptionsDialog(
     )
 
     when (if (forceMaterial) UiMode.Material else LocalUiMode.current) {
-        UiMode.Miuix -> {
+        UiMode.Miuix, UiMode.KaoriosMiuix -> {
             OverlayDialog(
                 show = true,
                 title = title,

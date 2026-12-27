@@ -50,7 +50,7 @@ fun ConfigResults(results: List<ConfigResult>) {
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         results.forEach { result ->
             val text = result.name + "\n" + result.description(context)
-            if (LocalUiMode.current == UiMode.Miuix) MiuixText(text)
+            if (LocalUiMode.current.isMiuixFamily) MiuixText(text)
             else Text(text, style = MaterialTheme.typography.bodyMedium)
         }
     }
@@ -66,6 +66,6 @@ fun resolveRuntimeStatus(supported: Boolean?, expected: Boolean, actual: Boolean
 
 @Composable
 fun ConfigStatusNote(text: String) {
-    if (LocalUiMode.current == UiMode.Miuix) MiuixText(text, Modifier.padding(16.dp))
+    if (LocalUiMode.current.isMiuixFamily) MiuixText(text, Modifier.padding(16.dp))
     else Text(text, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
 }

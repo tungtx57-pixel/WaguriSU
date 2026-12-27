@@ -23,7 +23,7 @@ fun BasicSettingsContent(
     onConfigReload: () -> Unit
 ) {
     when (LocalUiMode.current) {
-        UiMode.Miuix -> BasicSettingsContentMiuix(
+        UiMode.Miuix, UiMode.KaoriosMiuix -> BasicSettingsContentMiuix(
             unameValue = unameValue,
             onUnameValueChange = onUnameValueChange,
             buildTimeValue = buildTimeValue,
