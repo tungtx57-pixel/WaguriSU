@@ -309,7 +309,7 @@ internal object ScriptExecutionEngine {
         }
 
         if (runAsInitRc) {
-            val rawBytes = FileSystemEngine.readFileBytes(scriptPath, asRoot, 2 * 1024 * 1024L).getOrThrow()
+            val rawBytes = FileSystemEngine.readFileBytes(scriptPath, asRoot, 2 * 1024 * 1024).getOrThrow()
             val translated = translateInitRcToShell(rawBytes.toString(Charsets.UTF_8))
             val tmp = File.createTempFile("wagurisu_rc_", ".sh", ksuApp.cacheDir)
             tmp.writeText(translated, Charsets.UTF_8)
@@ -404,44 +404,38 @@ internal object ScriptExecutionEngine {
 
             when {
                 isElf && tmpBinPath != null -> {
-                    append("cp -f ").append(scriptPath.shellQuote()).append(' ').append(tmpBinPath.shellQuote()).append('\n')
-                    append("chmod 755 ").append(tmpBinPath.shellQuote()).append('\n')
-                    append(tmpBinPath.shellQuote()).append('\n')
-                    append("__w_rc=${'$'}?\n")
-                    append("rm -f ").append(tmpBinPath.shellQuote()).append('\n')
-                    append("exit ${'$'}__w_rc\n")
+                    append("cp -f ").append(scriptPath.shellQuote()).append(' ').append(tmpBinPath.shellQuote())
+                        .append(" && chmod 755 ").append(tmpBinPath.shellQuote())
+                        .append(" && exec ").append(tmpBinPath.shellQuote()).append('\n')
                 }
 
                 isElf -> {
-                    append("chmod +x ").append(scriptPath.shellQuote()).append(" 2>/dev/null || true\n")
-                    append(scriptPath.shellQuote()).append('\n')
-                    append("exit ${'$'}?\n")
+                    append("chmod +x ").append(scriptPath.shellQuote()).append(" 2>/dev/null; exec ")
+                        .append(scriptPath.shellQuote()).append('\n')
                 }
 
                 runAsInitRc && translatedRcTempFile != null -> {
                     if (envMode == ScriptEnvMode.EXTENSION_PACK) {
-                        append("if [ -n \"${'$'}BUSYBOX\" ]; then \"${'$'}BUSYBOX\" sh ")
+                        append("if [ -n \"${'$'}BUSYBOX\" ]; then exec \"${'$'}BUSYBOX\" sh ")
                             .append(translatedRcTempFile.absolutePath.shellQuote())
-                            .append("; else /system/bin/sh ")
+                            .append("; else exec /system/bin/sh ")
                             .append(translatedRcTempFile.absolutePath.shellQuote())
                             .append("; fi\n")
                     } else {
-                        append("/system/bin/sh ").append(translatedRcTempFile.absolutePath.shellQuote()).append('\n')
+                        append("exec /system/bin/sh ").append(translatedRcTempFile.absolutePath.shellQuote()).append('\n')
                     }
-                    append("exit ${'$'}?\n")
                 }
 
                 else -> {
                     if (envMode == ScriptEnvMode.EXTENSION_PACK) {
-                        append("if [ -n \"${'$'}BUSYBOX\" ]; then \"${'$'}BUSYBOX\" sh ")
+                        append("if [ -n \"${'$'}BUSYBOX\" ]; then exec \"${'$'}BUSYBOX\" sh ")
                             .append(scriptPath.shellQuote())
-                            .append("; else /system/bin/sh ")
+                            .append("; else exec /system/bin/sh ")
                             .append(scriptPath.shellQuote())
                             .append("; fi\n")
                     } else {
-                        append("/system/bin/sh ").append(scriptPath.shellQuote()).append('\n')
+                        append("exec /system/bin/sh ").append(scriptPath.shellQuote()).append('\n')
                     }
-                    append("exit ${'$'}?\n")
                 }
             }
         }
