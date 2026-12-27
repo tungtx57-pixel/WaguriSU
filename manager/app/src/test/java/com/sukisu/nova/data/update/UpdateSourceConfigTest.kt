@@ -7,7 +7,7 @@ import org.junit.Test
 class UpdateSourceConfigTest {
 
     @Test
-    fun defaultSourceReadsTheCodebergReleaseFeed() {
+    fun defaultSourceReadsTheWaguriSUReleaseFeed() {
         val source = UpdateSourceDefaults.DEFAULT
 
         assertEquals(UpdateSourcePlatform.GITHUB, source.platform)
@@ -36,6 +36,6 @@ class UpdateSourceConfigTest {
     @Test
     fun theBuiltInSourceIsTheDefault() {
         assertEquals(listOf(UpdateSourceDefaults.DEFAULT), UpdateSourceDefaults.BUILTIN_SOURCES)
-        assertTrue(UpdateSourceDefaults.isBuiltinId(UpdateSourceDefaults.CODEBERG_ID))
+        assertTrue(UpdateSourceDefaults.isBuiltinId(UpdateSourceDefaults.DEFAULT_ID))
     }
 }

@@ -141,20 +141,20 @@ data class ParsedUpdateSource(
 
 object UpdateSourceDefaults {
     /**
-     * Default source id. Older builds stored `cnb` here; a pin that no longer
-     * matches a built-in source falls back to this one, so it keeps resolving.
+     * Default source id. Older builds stored `cnb` or `codeberg` here; a pin
+     * that no longer matches a built-in source falls back to this one, so it
+     * keeps resolving.
      */
-    const val DEFAULT_ID = "codeberg"
+    const val DEFAULT_ID = "default"
 
     /**
      * Where CI publishes. GitHub serves the same release JSON shape, so
      * `releases/latest` is the stable channel and `releases/tags/manager-ci` is
      * the rolling one -- no manifest file stands between the build and the app.
      */
-    const val CODEBERG_ID = "codeberg"
-    const val CODEBERG_BASE_URL = "https://github.com"
-    const val CODEBERG_OWNER = "tungtx57-pixel"
-    const val CODEBERG_REPO = "WaguriSU"
+    const val DEFAULT_BASE_URL = "https://github.com"
+    const val DEFAULT_OWNER = "tungtx57-pixel"
+    const val DEFAULT_REPO = "WaguriSU"
 
     const val CI_TAG = "manager-ci"
     const val STABLE_ENDPOINT = "latest"
@@ -172,17 +172,14 @@ object UpdateSourceDefaults {
         id = DEFAULT_ID,
         name = "",
         platform = UpdateSourcePlatform.GITHUB,
-        baseUrl = CODEBERG_BASE_URL,
-        owner = CODEBERG_OWNER,
-        repo = CODEBERG_REPO,
+        baseUrl = DEFAULT_BASE_URL,
+        owner = DEFAULT_OWNER,
+        repo = DEFAULT_REPO,
         enabled = true,
     )
 
-    /** The same feed, by its own name; cannot be removed from the list. */
-    val CODEBERG = DEFAULT
-
-    /** All built-in sources. CNB is gone: the repositories it hosted are banned. */
-    val BUILTIN_SOURCES: List<UpdateSourceConfig> = listOf(CODEBERG)
+    /** All built-in sources. */
+    val BUILTIN_SOURCES: List<UpdateSourceConfig> = listOf(DEFAULT)
 
     fun isBuiltinId(id: String): Boolean = BUILTIN_SOURCES.any { it.id == id }
 }
