@@ -9,9 +9,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
@@ -32,7 +29,6 @@ fun FileManagerScreen() {
     val context = LocalContext.current
     val viewModel = viewModel<FileManagerViewModel>()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    var lastTermBackMs by remember { mutableLongStateOf(0L) }
 
     LaunchedEffect(state.toastMessage) {
         val msg = state.toastMessage ?: return@LaunchedEffect
@@ -48,21 +44,6 @@ fun FileManagerScreen() {
 
     val handleBack: () -> Unit = {
         when {
-            state.scriptRunner?.showPreferences == true -> viewModel.setTerminalPreferencesOpen(false)
-            state.scriptRunner != null -> {
-                val runner = state.scriptRunner!!
-                if (runner.isRunning && state.terminalPrefs.doubleConfirmExit) {
-                    val now = System.currentTimeMillis()
-                    if (now - lastTermBackMs < 2000L) {
-                        viewModel.closeScriptRunner()
-                    } else {
-                        lastTermBackMs = now
-                        Toast.makeText(context, R.string.fm_term_exit_again, Toast.LENGTH_SHORT).show()
-                    }
-                } else {
-                    viewModel.closeScriptRunner()
-                }
-            }
             state.textEditor != null -> viewModel.closeTextEditor()
             state.hexViewer != null -> viewModel.closeHexViewer()
             state.diffViewer != null -> viewModel.closeDiffViewer()
@@ -78,8 +59,7 @@ fun FileManagerScreen() {
     }
 
     BackHandler(
-        enabled = state.scriptRunner != null ||
-            state.textEditor != null ||
+        enabled = state.textEditor != null ||
             state.hexViewer != null ||
             state.diffViewer != null ||
             state.imageViewer != null ||
@@ -97,23 +77,7 @@ fun FileManagerScreen() {
     val body: @Composable (FileManagerTheme, Dp, Modifier) -> Unit = { theme, topPadding, contentModifier ->
         ProvideFmMaterialTheme(theme) {
             when {
-                state.scriptRunner != null -> FileManagerScriptRunnerOverlay(
-                    runner = state.scriptRunner!!,
-                    prefs = state.terminalPrefs,
-                    expansionPackLabel = state.expansionPackLabel,
-                    theme = theme,
-                    topPadding = topPadding,
-                    onSendBytes = viewModel::sendTerminalBytes,
-                    onSendText = viewModel::sendTerminalText,
-                    onResizeTerminal = viewModel::resizeTerminal,
-                    onGetPlainText = viewModel::getTerminalPlainText,
-                    onUpdatePrefs = viewModel::updateTerminalPreferences,
-                    onSetPreferencesOpen = viewModel::setTerminalPreferencesOpen,
-                    onStop = viewModel::stopRunningScript,
-                    onRerun = viewModel::rerunScript,
-                    onSaveLog = viewModel::saveScriptOutput,
-                    onClose = viewModel::closeScriptRunner,
-                )
+                state.scriptRunner != null -> MtTerminal(state, viewModel, topPadding, viewModel::closeScriptRunner)
 
                 state.textEditor != null -> FileManagerTextEditorOverlay(
                     editor = state.textEditor!!,

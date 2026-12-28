@@ -23,6 +23,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -102,6 +104,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.sukisu.nova.R
+import com.sukisu.nova.ui.viewmodel.FileManagerViewModel
 
 @Composable
 internal fun FmScriptActionDialog(
@@ -540,11 +543,40 @@ private class TerminalInputView(context: Context) : View(context) {
 }
 
 @Composable
-internal fun FileManagerScriptRunnerOverlay(
+internal fun MtTerminal(
+    state: FileManagerUiState,
+    viewModel: FileManagerViewModel,
+    topPadding: Dp,
+    onClose: () -> Unit,
+) {
+    val runner = state.scriptRunner ?: return
+    key(runner.startedAtMs) {
+        TerminalSessionScreen(
+            runner = runner,
+            prefs = state.terminalPrefs,
+            expansionPackLabel = state.expansionPackLabel,
+            topPadding = topPadding,
+            onSendBytes = viewModel::sendTerminalBytes,
+            onSendText = viewModel::sendTerminalText,
+            onResizeTerminal = viewModel::resizeTerminal,
+            onGetPlainText = viewModel::getTerminalPlainText,
+            onUpdatePrefs = viewModel::updateTerminalPreferences,
+            onSetPreferencesOpen = viewModel::setTerminalPreferencesOpen,
+            onStop = viewModel::stopRunningScript,
+            onRerun = viewModel::rerunScript,
+            onClear = viewModel::clearScriptOutput,
+            onSwitchRoot = viewModel::switchTerminalRoot,
+            onSaveLog = viewModel::saveScriptOutput,
+            onClose = onClose,
+        )
+    }
+}
+
+@Composable
+private fun TerminalSessionScreen(
     runner: ScriptRunnerState,
     prefs: TerminalPreferences,
     expansionPackLabel: String?,
-    theme: FileManagerTheme,
     topPadding: Dp,
     onSendBytes: (ByteArray) -> Unit,
     onSendText: (String) -> Unit,
@@ -554,6 +586,8 @@ internal fun FileManagerScriptRunnerOverlay(
     onSetPreferencesOpen: (Boolean) -> Unit,
     onStop: () -> Unit,
     onRerun: () -> Unit,
+    onClear: () -> Unit,
+    onSwitchRoot: () -> Unit,
     onSaveLog: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -586,9 +620,9 @@ internal fun FileManagerScriptRunnerOverlay(
         }
     }
 
-    val canvasBg = if (prefs.keepBlackTheme || theme.isDark) Color(0xFF000000) else Color(0xFF101216)
+    val canvasBg = if (prefs.keepBlackTheme) Color(0xFF000000) else Color(0xFF101216)
     val fontWeight = if (prefs.boldFont) FontWeight.Bold else FontWeight.Normal
-    val lineHeightSp = prefs.fontSizeSp * 1.28f
+    val lineHeightSp = prefs.fontSizeSp * 1.18f
 
     val requestExit: () -> Unit = {
         if (runner.isRunning && prefs.doubleConfirmExit) {
@@ -602,6 +636,10 @@ internal fun FileManagerScriptRunnerOverlay(
         } else {
             onClose()
         }
+    }
+
+    BackHandler {
+        if (runner.showPreferences) onSetPreferencesOpen(false) else requestExit()
     }
 
     val isRunningNow by rememberUpdatedState(runner.isRunning)
@@ -647,7 +685,8 @@ internal fun FileManagerScriptRunnerOverlay(
         }
     }
 
-    LaunchedEffect(runner.snapshotVersion, runner.scrollbackCount, runner.terminalRows.size) {
+    LaunchedEffect(runner.isRunning, runner.snapshotVersion, runner.scrollbackCount, runner.terminalRows.size) {
+        if (!runner.isRunning) followTerminalBottom = true
         if (followTerminalBottom && runner.terminalRows.isNotEmpty()) {
             val targetIndex = runner.scrollbackCount.coerceIn(0, runner.terminalRows.lastIndex)
             listState.scrollToItem(index = targetIndex, scrollOffset = 0)
@@ -663,6 +702,11 @@ internal fun FileManagerScriptRunnerOverlay(
             onClose = { onSetPreferencesOpen(false) },
         )
         return
+    }
+
+    LaunchedEffect(inputViewRef) {
+        inputViewRef?.requestFocus()
+        if (runner.isInteractiveShell && runner.isRunning) showKeyboard()
     }
 
     val bottomInsets = WindowInsets.ime.union(WindowInsets.navigationBars).union(WindowInsets.captionBar)
@@ -698,9 +742,9 @@ internal fun FileManagerScriptRunnerOverlay(
                     showKeyboard()
                 },
         ) {
-            val horizPadPx = with(density) { 8.dp.toPx() }
+            val horizPadPx = with(density) { 6.dp.toPx() }
             val vertPadPx = with(density) { 6.dp.toPx() }
-            val cellWidthPx = remember(prefs.fontSizeSp, prefs.boldFont) {
+            val cellWidthPx = remember(prefs.fontSizeSp, prefs.boldFont, density) {
                 textMeasurer.measure(
                     text = "MMMMMMMMMM",
                     style = TextStyle(
@@ -710,7 +754,7 @@ internal fun FileManagerScriptRunnerOverlay(
                     ),
                 ).size.width / 10f
             }.coerceAtLeast(6f)
-            val cellHeightPx = remember(prefs.fontSizeSp, prefs.boldFont) {
+            val cellHeightPx = remember(prefs.fontSizeSp, prefs.boldFont, density) {
                 textMeasurer.measure(
                     text = "Mg",
                     style = TextStyle(
@@ -761,7 +805,7 @@ internal fun FileManagerScriptRunnerOverlay(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 4.dp, vertical = 3.dp),
+                    .padding(horizontal = 3.dp, vertical = 3.dp),
             ) {
                 itemsIndexed(
                     items = runner.terminalRows,
@@ -769,7 +813,8 @@ internal fun FileManagerScriptRunnerOverlay(
                 ) { _, rowText ->
                     Text(
                         text = rowText,
-                        color = Color(0xFFE6EDF3),
+                        color = Color(0xFFF2F2F2),
+                        letterSpacing = 0.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = fontWeight,
                         fontSize = prefs.fontSizeSp.sp,
@@ -786,8 +831,7 @@ internal fun FileManagerScriptRunnerOverlay(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF14161A))
-                .border(0.5.dp, Color.White.copy(alpha = 0.08f)),
+                .background(if (isImeVisible) canvasBg else Color(0xFF141519)),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().height(36.dp),
@@ -852,13 +896,28 @@ internal fun FileManagerScriptRunnerOverlay(
                             leadingIcon = { Icon(Icons.Rounded.Save, null, tint = Color(0xFFE6EDF3)) },
                             onClick = { menuExpanded = false; onSaveLog() },
                         )
+                        if (runner.isInteractiveShell) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.terminal_root_switch_title), color = Color.White) },
+                                trailingIcon = { Switch(checked = runner.asRoot, onCheckedChange = null) },
+                                onClick = { menuExpanded = false; onSwitchRoot() },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.terminal_action_restart), color = Color.White) },
+                                onClick = { menuExpanded = false; onRerun() },
+                            )
+                        }
                         if (runner.isRunning) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.terminal_action_clear), color = Color.White) },
+                                onClick = { menuExpanded = false; onClear() },
+                            )
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.fm_script_stop), color = Color(0xFFFFA657)) },
                                 leadingIcon = { Icon(Icons.Rounded.Stop, null, tint = Color(0xFFFFA657)) },
                                 onClick = { menuExpanded = false; onStop() },
                             )
-                        } else {
+                        } else if (!runner.isInteractiveShell) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.fm_script_rerun), color = Color(0xFF56D364)) },
                                 leadingIcon = { Icon(Icons.Rounded.Refresh, null, tint = Color(0xFF56D364)) },
@@ -868,7 +927,6 @@ internal fun FileManagerScriptRunnerOverlay(
                     }
                 }
             }
-            HorizontalDivider(thickness = 0.5.dp, color = Color.White.copy(alpha = 0.06f))
             Row(
                 modifier = Modifier.fillMaxWidth().height(36.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -883,7 +941,7 @@ internal fun FileManagerScriptRunnerOverlay(
                 ExtraKeyButton("◄", Modifier.weight(1f)) { sendTextFollow("\u001B[D") }
                 ExtraKeyButton("▼", Modifier.weight(1f)) { sendTextFollow("\u001B[B") }
                 ExtraKeyButton("►", Modifier.weight(1f)) { sendTextFollow("\u001B[C") }
-                ExtraKeyButton("Im", Modifier.weight(1f), active = isImeVisible) {
+                ExtraKeyButton("Im", Modifier.weight(1f)) {
                     if (isImeVisible) hideKeyboard() else showKeyboard()
                 }
             }
@@ -908,9 +966,9 @@ private fun ExtraKeyButton(
         Text(
             text = label,
             color = if (active) Color(0xFF5CF2FF) else Color(0xFFE6EDF3),
-            fontSize = 12.sp,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+            fontSize = if (label in listOf("▲", "◄", "▼", "►")) 10.sp else 13.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
             textAlign = TextAlign.Center,
             maxLines = 1,
         )

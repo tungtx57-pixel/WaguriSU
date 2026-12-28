@@ -51,7 +51,7 @@ internal class Vt100TerminalEmulator(
         val ANSI_16 = intArrayOf(
             0x2E3436, // 0 black
             0xFF5555, // 1 red
-            0x50FA7B, // 2 green
+            0x9BE693, // 2 green
             0xF1FA8C, // 3 yellow
             0x5EA8FF, // 4 blue
             0xFF79C6, // 5 magenta
@@ -59,7 +59,7 @@ internal class Vt100TerminalEmulator(
             0xDCE3EA, // 7 white
             0x6E7681, // 8 bright black
             0xFF6E6E, // 9 bright red
-            0x69FF94, // 10 bright green
+            0xA6F29B, // 10 bright green
             0xFFFF6E, // 11 bright yellow
             0x79C0FF, // 12 bright blue
             0xFF92DF, // 13 bright magenta
@@ -343,6 +343,22 @@ internal class Vt100TerminalEmulator(
         if (text.isEmpty()) return
         val bytes = text.toByteArray(Charsets.UTF_8)
         processBytes(bytes, bytes.size, convertLfToCrlf)
+    }
+
+    // The command may leave a hidden cursor, a partial escape or a non-default scroll region.
+    fun finishProcess(message: String) = synchronized(lock) {
+        parseState = ParseState.GROUND
+        pendingByteLen = 0
+        pendingHighSurrogate = '\u0000'
+        cursorVisible = true
+        autoWrap = true
+        scrollTop = 0
+        scrollBottom = rows - 1
+        curFg = COLOR_DEFAULT
+        curBg = COLOR_DEFAULT
+        curAttrs = 0
+        val separator = if (cursorCol == 0 && !activeScreen[cursorRow].hasContent()) "\r\n" else "\r\n\r\n"
+        appendText(separator + message, convertLfToCrlf = false)
     }
 
     private fun processCodePoint(cp: Int, convertLfToCrlf: Boolean) {

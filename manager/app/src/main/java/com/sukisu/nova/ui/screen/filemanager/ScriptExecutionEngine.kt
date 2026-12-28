@@ -1,6 +1,9 @@
 package com.sukisu.nova.ui.screen.filemanager
 
 import android.os.ParcelFileDescriptor
+import android.system.Os
+import android.system.OsConstants
+import android.system.StructPollfd
 import com.sukisu.nova.Natives
 import com.sukisu.nova.ksuApp
 import com.sukisu.nova.ui.util.getKsuDaemonPath
@@ -33,6 +36,32 @@ internal object ScriptExecutionEngine {
         private val killFn: () -> Unit,
         private val closeFn: () -> Unit,
     ) {
+        private val pollFds = if (isPty && inputStream is FileInputStream) {
+            arrayOf(StructPollfd().apply {
+                fd = inputStream.fd
+                events = OsConstants.POLLIN.toShort()
+            })
+        } else null
+
+        // Bound the drain even if a background child continues writing indefinitely.
+        private var drainRemaining = 64 * 1024
+
+        fun readOutput(buffer: ByteArray, exited: () -> Boolean): Int {
+            val fds = pollFds ?: return inputStream.read(buffer)
+            while (true) {
+                val done = exited()
+                if (done && drainRemaining <= 0) return -1
+                // Drain already queued bytes, but never wait for an inherited descriptor after exit.
+                if (Os.poll(fds, if (done) 0 else 150) > 0) {
+                    if (fds[0].revents.toInt() and OsConstants.POLLIN == 0) return -1
+                    val count = inputStream.read(buffer)
+                    if (done && count > 0) drainRemaining -= count
+                    return count
+                }
+                if (done) return -1
+            }
+        }
+
         fun resize(rows: Int, cols: Int) = resizeFn(rows, cols)
         fun waitFor(): Int = waitForFn()
         fun kill() = killFn()
@@ -445,6 +474,7 @@ internal object ScriptExecutionEngine {
         val inputStream = FileInputStream(fdObj)
         val outputStream = FileOutputStream(fdObj)
         val closed = AtomicBoolean(false)
+        val reaped = AtomicBoolean(false)
         val closePty: () -> Unit = {
             if (closed.compareAndSet(false, true)) {
                 runCatching { inputStream.close() }
@@ -466,9 +496,12 @@ internal object ScriptExecutionEngine {
                 }
             },
             waitForFn = {
-                runCatching { Natives.waitForPtyProcess(pid) }.getOrDefault(-1)
+                val status = runCatching { Natives.waitForPtyProcess(pid) }.getOrDefault(-1)
+                reaped.set(true)
+                status
             },
-            killFn = {
+            killFn = kill@{
+                if (reaped.get()) return@kill
                 if (!closed.get()) {
                     runCatching {
                         outputStream.write(byteArrayOf(0x03))
@@ -479,9 +512,9 @@ internal object ScriptExecutionEngine {
                 runCatching {
                     Natives.killPtyProcess(pid, 15)
                     Thread.sleep(80)
-                    Natives.killPtyProcess(pid, 9)
+                    if (!reaped.get()) Natives.killPtyProcess(pid, 9)
                 }
-                if (asRoot) {
+                if (asRoot && !reaped.get()) {
                     runCatching {
                         getRootShell(globalMnt = true).newJob()
                             .add("kill -TERM -$pid $pid 2>/dev/null; sleep 0.08; kill -KILL -$pid $pid 2>/dev/null")

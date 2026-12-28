@@ -44,6 +44,7 @@ import com.sukisu.nova.ui.screen.filemanager.Vt100TerminalEmulator
 import com.sukisu.nova.ui.util.rootAvailable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -59,7 +60,7 @@ import java.nio.charset.Charset
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
-class FileManagerViewModel : ViewModel() {
+class FileManagerViewModel(private val terminalDir: String? = null) : ViewModel() {
 
     private val _uiState = MutableStateFlow(FileManagerUiState())
     val uiState: StateFlow<FileManagerUiState> = _uiState.asStateFlow()
@@ -80,9 +81,9 @@ class FileManagerViewModel : ViewModel() {
     @Volatile private var lastTerminalRows: Int = 32
     private val snapshotDirty = AtomicBoolean(false)
 
-    private val terminalDefaultFg = Color(0xFFE6EDF3)
+    private val terminalDefaultFg = Color(0xFFF2F2F2)
     private val terminalDefaultBg = Color(0xFF000000)
-    private val terminalCursorBg = Color(0xFFDCE3EA)
+    private val terminalCursorBg = Color(0xFFBDBDBD)
     private val terminalCursorFg = Color(0xFF000000)
 
     init {
@@ -95,6 +96,17 @@ class FileManagerViewModel : ViewModel() {
             }
         }
         viewModelScope.launch {
+            if (terminalDir != null) {
+                val (root, dir, pack) = withContext(Dispatchers.IO) {
+                    val root = runCatching { rootAvailable() }.getOrDefault(false)
+                    val dir = terminalDir.takeIf { it.startsWith("/") && (root || File(it).canRead()) }
+                        ?: if (root) "/" else ksuApp.filesDir.absolutePath
+                    Triple(root, dir, ScriptExecutionEngine.detectExpansionPack())
+                }
+                _uiState.update { it.copy(terminalPrefs = loadTerminalPreferences(), expansionPackLabel = pack) }
+                openTerminalSimulator(dir, root)
+                return@launch
+            }
             val (hasRoot, rootSpace, sdSpace, extLabel) = withContext(Dispatchers.IO) {
                 val root = runCatching { rootAvailable() }.getOrDefault(false)
                 val rSpace = FileSystemEngine.getStorageSpace("/")
@@ -1750,6 +1762,21 @@ class FileManagerViewModel : ViewModel() {
         )
     }
 
+    fun switchTerminalRoot() {
+        val runner = _uiState.value.scriptRunner ?: return
+        if (!runner.isInteractiveShell) return
+        viewModelScope.launch {
+            val enable = !runner.asRoot
+            if (enable && !withContext(Dispatchers.IO) { runCatching { rootAvailable() }.getOrDefault(false) }) {
+                showToast(ksuApp.getString(R.string.terminal_root_unavailable))
+                return@launch
+            }
+            if (_uiState.value.scriptRunner?.startedAtMs != runner.startedAtMs) return@launch
+            val dir = if (enable || File(runner.workingDir).canRead()) runner.workingDir else ksuApp.filesDir.absolutePath
+            openTerminalSimulator(dir, enable)
+        }
+    }
+
     fun executeScript(
         entry: FileEntry,
         envMode: ScriptEnvMode,
@@ -1935,15 +1962,17 @@ class FileManagerViewModel : ViewModel() {
             }
 
             val exitCode = withContext(Dispatchers.IO) {
+                // Descendants may inherit the slave PTY after the foreground process exits.
+                val exit = async(Dispatchers.IO) { runCatching { handle.waitFor() }.getOrDefault(-1) }
                 val buf = ByteArray(4096)
                 var waitingReady = handle.awaitReadyMarker
                 val bootBuf = ByteArrayOutputStream()
                 val bootStartMs = System.currentTimeMillis()
                 val readyMarkerBytes = ScriptExecutionEngine.READY_MARKER_BYTES
                 try {
-                    while (true) {
-                        val read = handle.inputStream.read(buf)
-                        if (read < 0) break
+                    while (isActive && activeSession === handle) {
+                        val read = handle.readOutput(buf) { exit.isCompleted }
+                        if (read < 0 || activeSession !== handle) break
                         if (read > 0) {
                             if (waitingReady) {
                                 bootBuf.write(buf, 0, read)
@@ -1977,7 +2006,7 @@ class FileManagerViewModel : ViewModel() {
                             }
                         }
                     }
-                    if (waitingReady && bootBuf.size() > 0) {
+                    if (activeSession === handle && waitingReady && bootBuf.size() > 0) {
                         val arr = bootBuf.toByteArray()
                         terminalEmulator.processBytes(arr, arr.size, convertLfToCrlf = !handle.isPty)
                         snapshotDirty.set(true)
@@ -1985,22 +2014,26 @@ class FileManagerViewModel : ViewModel() {
                 } catch (_: Throwable) {
                     // Stream closed on exit/kill.
                 }
-                val code = runCatching { handle.waitFor() }.getOrDefault(-1)
-                val temps = scriptTempFiles
-                scriptTempFiles = emptyList()
-                ScriptExecutionEngine.cleanupTempFiles(temps, asRoot)
+                val code = exit.await()
                 handle.close()
-                if (activeSession === handle) {
-                    activeSession = null
-                }
                 code
             }
 
+            if (activeSession !== handle) return@launch
+            activeSession = null
+            scriptTempFiles = emptyList()
+            viewModelScope.launch(Dispatchers.IO) {
+                ScriptExecutionEngine.cleanupTempFiles(handle.tempFilesToClean, asRoot)
+            }
             snapshotTickerJob?.cancel()
             val curState = _uiState.value.scriptRunner
             if (curState != null && !curState.wasStopped) {
-                val doneLine = ksuApp.getString(R.string.fm_term_process_done, exitCode)
-                terminalEmulator.appendText("\r\n\u001B[90m$doneLine\u001B[0m\r\n", convertLfToCrlf = true)
+                val doneLine = if (exitCode == 0) {
+                    "[Process completed - press Enter]"
+                } else {
+                    ksuApp.getString(R.string.fm_term_process_done, exitCode)
+                }
+                terminalEmulator.finishProcess(doneLine)
             }
             publishTerminalSnapshot()
 
@@ -2134,7 +2167,7 @@ class FileManagerViewModel : ViewModel() {
             res.onSuccess {
                 _uiState.update { st -> st.copy(highlightedPaths = st.highlightedPaths + destPath) }
                 showToast(ksuApp.getString(R.string.fm_script_log_saved, destPath))
-                refreshPane(_uiState.value.activePane)
+                if (terminalDir == null) refreshPane(_uiState.value.activePane)
             }.onFailure {
                 showToast(ksuApp.getString(R.string.fm_op_failed, it.message ?: "log"))
             }
@@ -2144,7 +2177,7 @@ class FileManagerViewModel : ViewModel() {
     fun closeScriptRunner() {
         stopScriptProcessInternal(markStopped = false)
         _uiState.update { it.copy(scriptRunner = null) }
-        refreshPane(_uiState.value.activePane)
+        if (terminalDir == null) refreshPane(_uiState.value.activePane)
     }
 
     override fun onCleared() {
