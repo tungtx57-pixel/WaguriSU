@@ -309,6 +309,7 @@ data class ScriptRunnerState(
     val isInteractiveShell: Boolean = false,
     val isPty: Boolean = false,
     val terminalRows: List<androidx.compose.ui.text.AnnotatedString> = emptyList(),
+    val scrollbackCount: Int = 0,
     val snapshotVersion: Long = 0L,
     val lines: List<ScriptOutputLine> = emptyList(),
     val partialLine: String = "",

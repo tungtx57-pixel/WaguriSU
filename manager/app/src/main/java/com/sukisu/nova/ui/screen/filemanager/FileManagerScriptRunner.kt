@@ -3,6 +3,13 @@ package com.sukisu.nova.ui.screen.filemanager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.text.InputType
+import android.view.KeyEvent
+import android.view.View
+import android.view.inputmethod.BaseInputConnection
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -41,8 +48,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -70,7 +75,6 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -79,35 +83,22 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.sukisu.nova.R
@@ -346,6 +337,208 @@ internal fun FmScriptActionDialog(
     }
 }
 
+private class TerminalInputView(context: Context) : View(context) {
+    var onTextInput: (String) -> Unit = {}
+    var onBytesInput: (ByteArray) -> Unit = {}
+    var onEnterPressed: () -> Unit = {}
+    var onBackspacePressed: () -> Unit = {}
+    var onEscapePressed: () -> Unit = {}
+    var onTabPressed: () -> Unit = {}
+
+    init {
+        isFocusable = true
+        isFocusableInTouchMode = true
+    }
+
+    override fun onCheckIsTextEditor(): Boolean = true
+
+    override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
+        outAttrs.inputType = InputType.TYPE_NULL
+        outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN or
+            EditorInfo.IME_FLAG_NO_EXTRACT_UI or
+            EditorInfo.IME_ACTION_NONE
+        return object : BaseInputConnection(this, false) {
+            private var lastComposing = ""
+
+            private fun applyComposingDelta(next: String, keepAsComposing: Boolean) {
+                var prefix = 0
+                val maxPrefix = minOf(lastComposing.length, next.length)
+                while (prefix < maxPrefix && lastComposing[prefix] == next[prefix]) {
+                    prefix++
+                }
+                val deletions = lastComposing.length - prefix
+                repeat(deletions) { onBackspacePressed() }
+                if (prefix < next.length) {
+                    onTextInput(next.substring(prefix))
+                }
+                lastComposing = if (keepAsComposing) next else ""
+            }
+
+            override fun setComposingText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                applyComposingDelta(text?.toString().orEmpty(), keepAsComposing = true)
+                return true
+            }
+
+            override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                val next = text?.toString().orEmpty()
+                if (lastComposing.isNotEmpty()) {
+                    applyComposingDelta(next, keepAsComposing = false)
+                } else if (next.isNotEmpty()) {
+                    onTextInput(next)
+                }
+                return true
+            }
+
+            override fun finishComposingText(): Boolean {
+                lastComposing = ""
+                return super.finishComposingText()
+            }
+
+            override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+                val delCount = beforeLength.coerceAtLeast(0)
+                if (lastComposing.isNotEmpty()) {
+                    val drop = minOf(delCount, lastComposing.length)
+                    lastComposing = lastComposing.dropLast(drop)
+                }
+                repeat(delCount) { onBackspacePressed() }
+                return true
+            }
+
+            override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int): Boolean {
+                return deleteSurroundingText(beforeLength, afterLength)
+            }
+
+            override fun performEditorAction(actionCode: Int): Boolean {
+                lastComposing = ""
+                onEnterPressed()
+                return true
+            }
+
+            override fun sendKeyEvent(event: KeyEvent?): Boolean {
+                if (event != null && event.action == KeyEvent.ACTION_DOWN) {
+                    if (onKeyDown(event.keyCode, event)) return true
+                }
+                return super.sendKeyEvent(event)
+            }
+        }
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        when (keyCode) {
+            KeyEvent.KEYCODE_BACK,
+            KeyEvent.KEYCODE_VOLUME_UP,
+            KeyEvent.KEYCODE_VOLUME_DOWN,
+            KeyEvent.KEYCODE_VOLUME_MUTE,
+            KeyEvent.KEYCODE_POWER,
+            KeyEvent.KEYCODE_HOME,
+            KeyEvent.KEYCODE_APP_SWITCH,
+            KeyEvent.KEYCODE_MENU,
+            KeyEvent.KEYCODE_SHIFT_LEFT,
+            KeyEvent.KEYCODE_SHIFT_RIGHT,
+            KeyEvent.KEYCODE_CTRL_LEFT,
+            KeyEvent.KEYCODE_CTRL_RIGHT,
+            KeyEvent.KEYCODE_ALT_LEFT,
+            KeyEvent.KEYCODE_ALT_RIGHT,
+            KeyEvent.KEYCODE_META_LEFT,
+            KeyEvent.KEYCODE_META_RIGHT,
+            KeyEvent.KEYCODE_CAPS_LOCK,
+            -> return false
+            KeyEvent.KEYCODE_DEL -> {
+                onBackspacePressed()
+                return true
+            }
+            KeyEvent.KEYCODE_FORWARD_DEL -> {
+                onTextInput("\u001B[3~")
+                return true
+            }
+            KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_NUMPAD_ENTER,
+            -> {
+                onEnterPressed()
+                return true
+            }
+            KeyEvent.KEYCODE_TAB -> {
+                onTabPressed()
+                return true
+            }
+            KeyEvent.KEYCODE_ESCAPE -> {
+                onEscapePressed()
+                return true
+            }
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                onTextInput("\u001B[A")
+                return true
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                onTextInput("\u001B[B")
+                return true
+            }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                onTextInput("\u001B[C")
+                return true
+            }
+            KeyEvent.KEYCODE_DPAD_LEFT -> {
+                onTextInput("\u001B[D")
+                return true
+            }
+            KeyEvent.KEYCODE_MOVE_HOME -> {
+                onTextInput("\u001B[H")
+                return true
+            }
+            KeyEvent.KEYCODE_MOVE_END -> {
+                onTextInput("\u001B[F")
+                return true
+            }
+            KeyEvent.KEYCODE_PAGE_UP -> {
+                onTextInput("\u001B[5~")
+                return true
+            }
+            KeyEvent.KEYCODE_PAGE_DOWN -> {
+                onTextInput("\u001B[6~")
+                return true
+            }
+        }
+        if (event.isCtrlPressed) {
+            val rawChar = event.getUnicodeChar(0)
+            if (rawChar != 0) {
+                val lower = rawChar.toChar().lowercaseChar()
+                val ctrlByte = when {
+                    lower in 'a'..'z' -> (lower.code - 'a'.code + 1).toByte()
+                    lower == '[' -> 0x1B.toByte()
+                    lower == '\\' -> 0x1C.toByte()
+                    lower == ']' -> 0x1D.toByte()
+                    lower == ' ' || lower == '@' -> 0x00.toByte()
+                    else -> null
+                }
+                if (ctrlByte != null) {
+                    onBytesInput(byteArrayOf(ctrlByte))
+                    return true
+                }
+            }
+        }
+        val unicode = event.unicodeChar
+        if (unicode != 0) {
+            val str = String(Character.toChars(unicode))
+            if (event.isAltPressed) {
+                onBytesInput(byteArrayOf(0x1B.toByte()) + str.toByteArray(Charsets.UTF_8))
+            } else {
+                onTextInput(str)
+            }
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyMultiple(keyCode: Int, repeatCount: Int, event: KeyEvent): Boolean {
+        val chars = event.characters
+        if (keyCode == KeyEvent.KEYCODE_UNKNOWN && chars != null) {
+            onTextInput(chars)
+            return true
+        }
+        return super.onKeyMultiple(keyCode, repeatCount, event)
+    }
+}
+
 @Composable
 internal fun FileManagerScriptRunnerOverlay(
     runner: ScriptRunnerState,
@@ -367,19 +560,30 @@ internal fun FileManagerScriptRunnerOverlay(
     val context = LocalContext.current
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
-    val keyboardController = LocalSoftwareKeyboardController.current
-    val focusRequester = remember { FocusRequester() }
     val listState = rememberLazyListState()
+    val imm = remember(context) {
+        context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+    }
 
+    var inputViewRef by remember { mutableStateOf<TerminalInputView?>(null) }
     var ctrlActive by remember { mutableStateOf(false) }
     var altActive by remember { mutableStateOf(false) }
     var menuExpanded by remember { mutableStateOf(false) }
-    var keyboardVisibleHint by remember { mutableStateOf(false) }
+    var followTerminalBottom by remember { mutableStateOf(true) }
     var lastExitPressMs by remember { mutableLongStateOf(0L) }
 
-    val sentinel = " "
-    var hiddenInput by remember {
-        mutableStateOf(TextFieldValue(sentinel, TextRange(sentinel.length)))
+    val isImeVisible = WindowInsets.ime.getBottom(density) > 0
+
+    val showKeyboard: () -> Unit = {
+        inputViewRef?.let { v ->
+            v.requestFocus()
+            v.post { imm?.showSoftInput(v, InputMethodManager.SHOW_IMPLICIT) }
+        }
+    }
+    val hideKeyboard: () -> Unit = {
+        inputViewRef?.let { v ->
+            imm?.hideSoftInputFromWindow(v.windowToken, 0)
+        }
     }
 
     val canvasBg = if (prefs.keepBlackTheme || theme.isDark) Color(0xFF000000) else Color(0xFF101216)
@@ -402,10 +606,19 @@ internal fun FileManagerScriptRunnerOverlay(
 
     val isRunningNow by rememberUpdatedState(runner.isRunning)
 
+    val sendBytesFollow: (ByteArray) -> Unit = { bytes ->
+        followTerminalBottom = true
+        onSendBytes(bytes)
+    }
+    val sendTextFollow: (String) -> Unit = { text ->
+        followTerminalBottom = true
+        onSendText(text)
+    }
+
     val processTypedChar: (Char) -> Unit = { ch ->
         when {
             ch == '\n' || ch == '\r' -> {
-                if (!isRunningNow) onClose() else onSendBytes(byteArrayOf('\r'.code.toByte()))
+                if (!isRunningNow) onClose() else sendBytesFollow(byteArrayOf('\r'.code.toByte()))
             }
             ctrlActive -> {
                 val lower = ch.lowercaseChar()
@@ -418,28 +631,26 @@ internal fun FileManagerScriptRunnerOverlay(
                     else -> ch.code.toByte()
                 }
                 ctrlActive = false
-                onSendBytes(byteArrayOf(ctrlByte))
+                sendBytesFollow(byteArrayOf(ctrlByte))
             }
             altActive -> {
                 altActive = false
-                onSendBytes(byteArrayOf(0x1B.toByte()) + ch.toString().toByteArray(Charsets.UTF_8))
+                sendBytesFollow(byteArrayOf(0x1B.toByte()) + ch.toString().toByteArray(Charsets.UTF_8))
             }
-            else -> onSendText(ch.toString())
+            else -> sendTextFollow(ch.toString())
         }
     }
 
-    val isNearBottom by remember {
-        derivedStateOf {
-            val layout = listState.layoutInfo
-            val total = layout.totalItemsCount
-            val lastVisible = layout.visibleItemsInfo.lastOrNull()?.index ?: 0
-            total <= 1 || lastVisible >= total - 4
+    LaunchedEffect(listState.isScrollInProgress, listState.firstVisibleItemIndex, runner.scrollbackCount) {
+        if (listState.isScrollInProgress) {
+            followTerminalBottom = listState.firstVisibleItemIndex >= (runner.scrollbackCount - 1).coerceAtLeast(0)
         }
     }
 
-    LaunchedEffect(runner.snapshotVersion, runner.terminalRows.size) {
-        if (isNearBottom && runner.terminalRows.isNotEmpty()) {
-            listState.scrollToItem((runner.terminalRows.size - 1).coerceAtLeast(0))
+    LaunchedEffect(runner.snapshotVersion, runner.scrollbackCount, runner.terminalRows.size) {
+        if (followTerminalBottom && runner.terminalRows.isNotEmpty()) {
+            val targetIndex = runner.scrollbackCount.coerceIn(0, runner.terminalRows.lastIndex)
+            listState.scrollToItem(index = targetIndex, scrollOffset = 0)
         }
     }
 
@@ -484,9 +695,7 @@ internal fun FileManagerScriptRunnerOverlay(
                     }
                 }
                 .clickable(interactionSource = null, indication = null) {
-                    runCatching { focusRequester.requestFocus() }
-                    keyboardController?.show()
-                    keyboardVisibleHint = true
+                    showKeyboard()
                 },
         ) {
             val horizPadPx = with(density) { 8.dp.toPx() }
@@ -501,7 +710,18 @@ internal fun FileManagerScriptRunnerOverlay(
                     ),
                 ).size.width / 10f
             }.coerceAtLeast(6f)
-            val cellHeightPx = with(density) { lineHeightSp.sp.toPx() }.coerceAtLeast(10f)
+            val cellHeightPx = remember(prefs.fontSizeSp, prefs.boldFont) {
+                textMeasurer.measure(
+                    text = "Mg",
+                    style = TextStyle(
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = prefs.fontSizeSp.sp,
+                        lineHeight = lineHeightSp.sp,
+                        fontWeight = fontWeight,
+                    ),
+                ).size.height.toFloat()
+            }.coerceAtLeast(10f)
+            val cellHeightDp = with(density) { cellHeightPx.toDp() }
 
             val cols = ((constraints.maxWidth - horizPadPx) / cellWidthPx).toInt().coerceIn(24, 160)
             val rows = ((constraints.maxHeight - vertPadPx) / cellHeightPx).toInt().coerceIn(8, 96)
@@ -510,77 +730,31 @@ internal fun FileManagerScriptRunnerOverlay(
                 onResizeTerminal(cols, rows)
             }
 
-            // Invisible direct-input sentinel capturing soft & hardware keyboard straight into PTY.
-            BasicTextField(
-                value = hiddenInput,
-                onValueChange = { next ->
-                    val newText = next.text
-                    when {
-                        newText.length < sentinel.length -> {
-                            onSendBytes(byteArrayOf(0x7F.toByte()))
-                        }
-                        newText.startsWith(sentinel) -> {
-                            val inserted = newText.substring(sentinel.length)
-                            for (ch in inserted) processTypedChar(ch)
-                        }
-                        newText.isEmpty() -> {
-                            onSendBytes(byteArrayOf(0x7F.toByte()))
-                        }
-                        else -> {
-                            for (ch in newText) processTypedChar(ch)
-                        }
-                    }
-                    hiddenInput = TextFieldValue(sentinel, TextRange(sentinel.length))
+            // Native TYPE_NULL input bridge avoids IME composing/Telex glitches on Gboard.
+            AndroidView(
+                factory = { ctx ->
+                    TerminalInputView(ctx).also { inputViewRef = it }
                 },
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Ascii,
-                    autoCorrectEnabled = false,
-                    imeAction = ImeAction.None,
-                ),
-                textStyle = TextStyle(color = Color.Transparent, fontSize = 1.sp),
-                cursorBrush = SolidColor(Color.Transparent),
-                modifier = Modifier
-                    .size(1.dp)
-                    .alpha(0f)
-                    .focusRequester(focusRequester)
-                    .onPreviewKeyEvent { ev ->
-                        if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                        when (ev.key) {
-                            Key.Enter, Key.NumPadEnter -> {
-                                if (!isRunningNow) onClose() else onSendBytes(byteArrayOf('\r'.code.toByte()))
-                                true
-                            }
-                            Key.Backspace -> {
-                                onSendBytes(byteArrayOf(0x7F.toByte()))
-                                true
-                            }
-                            Key.Tab -> {
-                                onSendBytes(byteArrayOf('\t'.code.toByte()))
-                                true
-                            }
-                            Key.Escape -> {
-                                onSendBytes(byteArrayOf(0x1B.toByte()))
-                                true
-                            }
-                            Key.DirectionUp -> {
-                                onSendText("\u001B[A")
-                                true
-                            }
-                            Key.DirectionDown -> {
-                                onSendText("\u001B[B")
-                                true
-                            }
-                            Key.DirectionRight -> {
-                                onSendText("\u001B[C")
-                                true
-                            }
-                            Key.DirectionLeft -> {
-                                onSendText("\u001B[D")
-                                true
-                            }
-                            else -> false
-                        }
-                    },
+                update = { view ->
+                    inputViewRef = view
+                    view.onTextInput = { text ->
+                        for (ch in text) processTypedChar(ch)
+                    }
+                    view.onBytesInput = sendBytesFollow
+                    view.onEnterPressed = {
+                        if (!isRunningNow) onClose() else sendBytesFollow(byteArrayOf('\r'.code.toByte()))
+                    }
+                    view.onBackspacePressed = {
+                        sendBytesFollow(byteArrayOf(0x7F.toByte()))
+                    }
+                    view.onEscapePressed = {
+                        sendBytesFollow(byteArrayOf(0x1B.toByte()))
+                    }
+                    view.onTabPressed = {
+                        sendBytesFollow(byteArrayOf('\t'.code.toByte()))
+                    }
+                },
+                modifier = Modifier.size(1.dp),
             )
 
             LazyColumn(
@@ -602,6 +776,7 @@ internal fun FileManagerScriptRunnerOverlay(
                         lineHeight = lineHeightSp.sp,
                         softWrap = false,
                         maxLines = 1,
+                        modifier = Modifier.height(cellHeightDp),
                     )
                 }
             }
@@ -618,12 +793,12 @@ internal fun FileManagerScriptRunnerOverlay(
                 modifier = Modifier.fillMaxWidth().height(36.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ExtraKeyButton("Esc", Modifier.weight(1f)) { onSendBytes(byteArrayOf(0x1B.toByte())) }
-                ExtraKeyButton("Tab", Modifier.weight(1f)) { onSendBytes(byteArrayOf('\t'.code.toByte())) }
-                ExtraKeyButton("PgUp", Modifier.weight(1f)) { onSendText("\u001B[5~") }
-                ExtraKeyButton("Home", Modifier.weight(1f)) { onSendText("\u001B[H") }
-                ExtraKeyButton("▲", Modifier.weight(1f)) { onSendText("\u001B[A") }
-                ExtraKeyButton("End", Modifier.weight(1f)) { onSendText("\u001B[F") }
+                ExtraKeyButton("Esc", Modifier.weight(1f)) { sendBytesFollow(byteArrayOf(0x1B.toByte())) }
+                ExtraKeyButton("Tab", Modifier.weight(1f)) { sendBytesFollow(byteArrayOf('\t'.code.toByte())) }
+                ExtraKeyButton("PgUp", Modifier.weight(1f)) { sendTextFollow("\u001B[5~") }
+                ExtraKeyButton("Home", Modifier.weight(1f)) { sendTextFollow("\u001B[H") }
+                ExtraKeyButton("▲", Modifier.weight(1f)) { sendTextFollow("\u001B[A") }
+                ExtraKeyButton("End", Modifier.weight(1f)) { sendTextFollow("\u001B[F") }
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -659,7 +834,7 @@ internal fun FileManagerScriptRunnerOverlay(
                                 menuExpanded = false
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                 val pasted = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
-                                if (pasted.isNotEmpty()) onSendText(pasted)
+                                if (pasted.isNotEmpty()) sendTextFollow(pasted)
                             },
                         )
                         DropdownMenuItem(
@@ -704,19 +879,12 @@ internal fun FileManagerScriptRunnerOverlay(
                 ExtraKeyButton("Alt", Modifier.weight(1f), active = altActive) {
                     altActive = !altActive
                 }
-                ExtraKeyButton("PgDn", Modifier.weight(1f)) { onSendText("\u001B[6~") }
-                ExtraKeyButton("◄", Modifier.weight(1f)) { onSendText("\u001B[D") }
-                ExtraKeyButton("▼", Modifier.weight(1f)) { onSendText("\u001B[B") }
-                ExtraKeyButton("►", Modifier.weight(1f)) { onSendText("\u001B[C") }
-                ExtraKeyButton("Im", Modifier.weight(1f), active = keyboardVisibleHint) {
-                    runCatching { focusRequester.requestFocus() }
-                    if (keyboardVisibleHint) {
-                        keyboardController?.hide()
-                        keyboardVisibleHint = false
-                    } else {
-                        keyboardController?.show()
-                        keyboardVisibleHint = true
-                    }
+                ExtraKeyButton("PgDn", Modifier.weight(1f)) { sendTextFollow("\u001B[6~") }
+                ExtraKeyButton("◄", Modifier.weight(1f)) { sendTextFollow("\u001B[D") }
+                ExtraKeyButton("▼", Modifier.weight(1f)) { sendTextFollow("\u001B[B") }
+                ExtraKeyButton("►", Modifier.weight(1f)) { sendTextFollow("\u001B[C") }
+                ExtraKeyButton("Im", Modifier.weight(1f), active = isImeVisible) {
+                    if (isImeVisible) hideKeyboard() else showKeyboard()
                 }
             }
         }

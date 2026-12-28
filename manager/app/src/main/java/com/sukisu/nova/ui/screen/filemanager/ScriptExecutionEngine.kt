@@ -18,6 +18,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal object ScriptExecutionEngine {
 
     const val PID_MARKER = "__WAGURI_PID__:"
+    const val READY_MARKER = "\u001B]1337;WaguriReady\u0007"
+    val READY_MARKER_BYTES: ByteArray = READY_MARKER.toByteArray(Charsets.US_ASCII)
 
     class TerminalSessionHandle(
         val inputStream: InputStream,
@@ -25,6 +27,7 @@ internal object ScriptExecutionEngine {
         val isPty: Boolean,
         val resolvedModeLabel: String,
         val tempFilesToClean: List<String> = emptyList(),
+        val awaitReadyMarker: Boolean = false,
         private val resizeFn: (rows: Int, cols: Int) -> Unit,
         private val waitForFn: () -> Int,
         private val killFn: () -> Unit,
@@ -383,7 +386,7 @@ internal object ScriptExecutionEngine {
         append("export TMPDIR\n")
         append("cd ").append(workingDir.shellQuote()).append(" 2>/dev/null || cd /\n")
         if (includeClearSequence) {
-            append("printf '\\033[2J\\033[H'\n")
+            append("printf '\\033]1337;WaguriReady\\007\\033[3J\\033[2J\\033[H'\n")
         }
         when {
             isElf && tmpBinPath != null -> {
@@ -428,6 +431,7 @@ internal object ScriptExecutionEngine {
         asRoot: Boolean,
         resolvedModeLabel: String,
         tempFiles: List<String>,
+        awaitReadyMarker: Boolean = false,
     ): TerminalSessionHandle? {
         val pidOut = IntArray(1)
         val ptmFd = runCatching {
@@ -455,6 +459,7 @@ internal object ScriptExecutionEngine {
             isPty = true,
             resolvedModeLabel = resolvedModeLabel,
             tempFilesToClean = tempFiles,
+            awaitReadyMarker = awaitReadyMarker,
             resizeFn = { r, c ->
                 if (!closed.get()) {
                     runCatching { Natives.setPtyWindowSize(ptmFd, r, c) }
@@ -496,6 +501,7 @@ internal object ScriptExecutionEngine {
         bootstrapCmd: String,
         resolvedModeLabel: String,
         tempFiles: List<String>,
+        awaitReadyMarker: Boolean = false,
     ): TerminalSessionHandle {
         var process: Process? = null
         var lastError: Throwable? = null
@@ -536,6 +542,7 @@ internal object ScriptExecutionEngine {
             isPty = false,
             resolvedModeLabel = resolvedModeLabel,
             tempFilesToClean = tempFiles,
+            awaitReadyMarker = awaitReadyMarker,
             resizeFn = { _, _ -> },
             waitForFn = { runCatching { proc.waitFor() }.getOrDefault(-1) },
             killFn = {
@@ -622,7 +629,7 @@ internal object ScriptExecutionEngine {
         tempFiles += launcherFile.absolutePath
 
         val envVars = buildEnvArray(envMode, asRoot)
-        val execLine = "exec /system/bin/sh ${launcherFile.absolutePath.shellQuote()}\n"
+        val execLine = " exec /system/bin/sh ${launcherFile.absolutePath.shellQuote()}\n"
 
         if (!asRoot) {
             trySpawnPty(
@@ -635,6 +642,7 @@ internal object ScriptExecutionEngine {
                 asRoot = false,
                 resolvedModeLabel = modeLabel,
                 tempFiles = tempFiles,
+                awaitReadyMarker = false,
             )?.let { return@runCatching it }
         } else {
             for ((cmd, args) in buildRootCandidates()) {
@@ -648,6 +656,7 @@ internal object ScriptExecutionEngine {
                     asRoot = true,
                     resolvedModeLabel = modeLabel,
                     tempFiles = tempFiles,
+                    awaitReadyMarker = true,
                 )
                 if (handle != null) {
                     runCatching {
@@ -673,6 +682,7 @@ internal object ScriptExecutionEngine {
             bootstrapCmd = execLine,
             resolvedModeLabel = modeLabel,
             tempFiles = tempFiles,
+            awaitReadyMarker = true,
         )
     }
 
@@ -689,11 +699,11 @@ internal object ScriptExecutionEngine {
         val envVars = buildEnvArray(envMode, asRoot)
         val safeDir = workingDir.ifBlank { if (asRoot) "/" else "/sdcard" }
         val initCmd = buildString {
-            append("cd ").append(safeDir.shellQuote()).append(" 2>/dev/null; ")
+            append(" cd ").append(safeDir.shellQuote()).append(" 2>/dev/null; ")
             if (envMode == ScriptEnvMode.EXTENSION_PACK) {
                 append("export KSU=true; ")
             }
-            append("printf '\\033[2J\\033[H'\n")
+            append("printf '\\033]1337;WaguriReady\\007\\033[3J\\033[2J\\033[H'\n")
         }
 
         if (!asRoot) {
@@ -707,6 +717,7 @@ internal object ScriptExecutionEngine {
                 asRoot = false,
                 resolvedModeLabel = "TERM",
                 tempFiles = emptyList(),
+                awaitReadyMarker = false,
             )?.let { return@runCatching it }
         } else {
             for ((cmd, args) in buildRootCandidates()) {
@@ -720,6 +731,7 @@ internal object ScriptExecutionEngine {
                     asRoot = true,
                     resolvedModeLabel = "ROOT",
                     tempFiles = emptyList(),
+                    awaitReadyMarker = true,
                 )
                 if (handle != null) {
                     runCatching {
@@ -744,6 +756,7 @@ internal object ScriptExecutionEngine {
             bootstrapCmd = initCmd,
             resolvedModeLabel = if (asRoot) "ROOT" else "TERM",
             tempFiles = emptyList(),
+            awaitReadyMarker = true,
         )
     }
 
