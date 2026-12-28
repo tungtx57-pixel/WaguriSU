@@ -383,6 +383,49 @@ internal fun FileManagerTextEditorOverlay(
                 )
             }
         }
+
+        if (!editor.readOnly) {
+            Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.08f)))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF14161A))
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val symbols = listOf(
+                    "→" to "\t", "/" to "/", "+" to "+", "-" to "-", "*" to "*", "=" to "=",
+                    "${'$'}" to "${'$'}", "\"" to "\"", "'" to "'", "(" to "(", ")" to ")",
+                    "[" to "[", "]" to "]", "{" to "{", "}" to "}", ";" to ";",
+                    "|" to "|", "&" to "&", "<" to "<", ">" to ">", "#" to "#", "_" to "_",
+                )
+                symbols.forEach { (label, insert) ->
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .clickable {
+                                textState.edit {
+                                    replace(selection.start, selection.end, insert)
+                                }
+                                onContentChange(textState.text.toString())
+                            }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            color = Color(0xFFE6EDF3),
+                            fontSize = 13.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
+            }
+        }
     }
 
     if (showUnsavedDialog) {

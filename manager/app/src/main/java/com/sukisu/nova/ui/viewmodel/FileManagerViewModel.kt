@@ -105,6 +105,73 @@ class FileManagerViewModel : ViewModel() {
 
     fun setActivePane(side: PaneSide) {
         _uiState.update { it.copy(activePane = side) }
+        refreshActiveDiskInfo()
+    }
+
+    fun openDrawer() {
+        _uiState.update { it.copy(showDrawer = true) }
+        refreshStorageStats()
+    }
+
+    fun closeDrawer() {
+        _uiState.update { it.copy(showDrawer = false) }
+    }
+
+    fun toggleInlineFilter() {
+        _uiState.update { st ->
+            val next = !st.inlineFilterVisible
+            if (!next) {
+                val active = st.activePane
+                st.copy(
+                    inlineFilterVisible = false,
+                    leftPane = if (active == PaneSide.LEFT) st.leftPane.copy(filterQuery = "") else st.leftPane,
+                    rightPane = if (active == PaneSide.RIGHT) st.rightPane.copy(filterQuery = "") else st.rightPane,
+                )
+            } else {
+                st.copy(inlineFilterVisible = true)
+            }
+        }
+    }
+
+    private fun refreshStorageStats() {
+        val activePath = _uiState.value.activePaneState.currentPath
+        viewModelScope.launch {
+            val (rSpace, sSpace, aSpace) = withContext(Dispatchers.IO) {
+                Triple(
+                    FileSystemEngine.getStorageSpace("/"),
+                    FileSystemEngine.getStorageSpace("/sdcard"),
+                    FileSystemEngine.getStorageSpace(activePath),
+                )
+            }
+            _uiState.update {
+                it.copy(rootStorage = rSpace, internalStorage = sSpace, activeDiskInfo = aSpace ?: it.activeDiskInfo)
+            }
+        }
+    }
+
+    private fun refreshActiveDiskInfo() {
+        val activePath = _uiState.value.activePaneState.currentPath
+        viewModelScope.launch {
+            val aSpace = withContext(Dispatchers.IO) {
+                FileSystemEngine.getStorageSpace(activePath)
+            }
+            if (aSpace != null) {
+                _uiState.update { it.copy(activeDiskInfo = aSpace) }
+            }
+        }
+    }
+
+    private fun loadHomeDirectory(): String =
+        FileSystemEngine.normalizePath(prefs.getString(KEY_HOME_DIR, "/sdcard") ?: "/sdcard")
+
+    fun setHomeDirectory(path: String = _uiState.value.activePaneState.currentPath) {
+        val clean = FileSystemEngine.normalizePath(path)
+        prefs.edit().putString(KEY_HOME_DIR, clean).apply()
+        showToast(ksuApp.getString(R.string.fm_home_set_ok, clean))
+    }
+
+    fun goHome() {
+        loadPane(_uiState.value.activePane, loadHomeDirectory(), pushHistory = true)
     }
 
     fun toggleDualPane() {
@@ -118,6 +185,7 @@ class FileManagerViewModel : ViewModel() {
             val newActive = if (state.activePane == PaneSide.LEFT) PaneSide.RIGHT else PaneSide.LEFT
             state.copy(leftPane = newLeft, rightPane = newRight, activePane = newActive)
         }
+        refreshActiveDiskInfo()
     }
 
     fun syncActiveToOpposite() {
@@ -162,6 +230,7 @@ class FileManagerViewModel : ViewModel() {
     fun refreshBoth() {
         refreshPane(PaneSide.LEFT)
         refreshPane(PaneSide.RIGHT)
+        refreshStorageStats()
     }
 
     fun refreshPane(side: PaneSide) {
@@ -175,7 +244,6 @@ class FileManagerViewModel : ViewModel() {
 
     fun loadPane(side: PaneSide, rawPath: String, pushHistory: Boolean = true) {
         val clean = FileSystemEngine.normalizePath(rawPath)
-        val oldPane = pane(side)
         val useRoot = _uiState.value.isRootEnabled
         updatePane(side) {
             it.copy(
@@ -193,13 +261,17 @@ class FileManagerViewModel : ViewModel() {
             )
         }
         viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                FileSystemEngine.listDirectory(clean, useRoot)
+            val (result, diskInfo) = withContext(Dispatchers.IO) {
+                FileSystemEngine.listDirectory(clean, useRoot) to
+                    if (side == _uiState.value.activePane) FileSystemEngine.getStorageSpace(clean) else null
             }
             result.onSuccess { list ->
                 updatePane(side) { p ->
                     val sorted = sortEntries(list, p.sortMode, p.sortAscending)
                     p.copy(entries = sorted, isLoading = false, error = null)
+                }
+                if (diskInfo != null && side == _uiState.value.activePane) {
+                    _uiState.update { it.copy(activeDiskInfo = diskInfo) }
                 }
             }.onFailure { err ->
                 updatePane(side) { p ->
@@ -251,6 +323,20 @@ class FileManagerViewModel : ViewModel() {
             )
         }
         loadPane(side, prev, pushHistory = false)
+        return true
+    }
+
+    fun navigateForward(side: PaneSide): Boolean {
+        val p = pane(side)
+        if (p.archive != null) return false
+        val next = p.forwardStack.lastOrNull() ?: return false
+        updatePane(side) {
+            it.copy(
+                forwardStack = it.forwardStack.dropLast(1),
+                backStack = (it.backStack + it.currentPath).takeLast(32),
+            )
+        }
+        loadPane(side, next, pushHistory = false)
         return true
     }
 
@@ -445,8 +531,27 @@ class FileManagerViewModel : ViewModel() {
         return p.entries.filter { it.path in p.selectedPaths }
     }
 
+    fun openCopyMoveConfirm(entries: List<FileEntry> = selectedOrSingleEntries(), isMove: Boolean) {
+        if (entries.isEmpty()) return
+        val dstPane = _uiState.value.oppositePaneState
+        if (dstPane.archive != null) {
+            if (!isMove) copyToOpposite(entries)
+            return
+        }
+        _uiState.update {
+            it.copy(
+                activeDialog = FileManagerDialog.CopyMoveConfirm(
+                    entries = entries,
+                    destDir = dstPane.currentPath,
+                    isMove = isMove,
+                ),
+            )
+        }
+    }
+
     fun copyToOpposite(entries: List<FileEntry> = selectedOrSingleEntries()) {
         if (entries.isEmpty()) return
+        dismissDialog()
         val srcPane = _uiState.value.activePaneState
         val dstPane = _uiState.value.oppositePaneState
         val useRoot = _uiState.value.isRootEnabled
@@ -479,11 +584,13 @@ class FileManagerViewModel : ViewModel() {
         }
 
         if (dstPane.archive != null) return
+        val destTargets = entries.map { FileSystemEngine.joinPath(dstPane.currentPath, it.name) }.toSet()
         runBusy(ksuApp.getString(R.string.fm_copy_to_other)) {
             val res = withContext(Dispatchers.IO) {
                 FileSystemEngine.copyItems(entries.map { it.path }, dstPane.currentPath, useRoot)
             }
             res.onSuccess {
+                _uiState.update { st -> st.copy(highlightedPaths = st.highlightedPaths + destTargets) }
                 showToast(ksuApp.getString(R.string.fm_op_success))
                 clearSelection(srcPane.side)
                 refreshBoth()
@@ -495,15 +602,18 @@ class FileManagerViewModel : ViewModel() {
 
     fun moveToOpposite(entries: List<FileEntry> = selectedOrSingleEntries()) {
         if (entries.isEmpty()) return
+        dismissDialog()
         val srcPane = _uiState.value.activePaneState
         val dstPane = _uiState.value.oppositePaneState
         if (srcPane.archive != null || dstPane.archive != null) return
         val useRoot = _uiState.value.isRootEnabled
+        val destTargets = entries.map { FileSystemEngine.joinPath(dstPane.currentPath, it.name) }.toSet()
         runBusy(ksuApp.getString(R.string.fm_move_to_other)) {
             val res = withContext(Dispatchers.IO) {
                 FileSystemEngine.moveItems(entries.map { it.path }, dstPane.currentPath, useRoot)
             }
             res.onSuccess {
+                _uiState.update { st -> st.copy(highlightedPaths = st.highlightedPaths + destTargets) }
                 showToast(ksuApp.getString(R.string.fm_op_success))
                 clearSelection(srcPane.side)
                 refreshBoth()
@@ -543,11 +653,13 @@ class FileManagerViewModel : ViewModel() {
     fun renameEntry(entry: FileEntry, newName: String) {
         dismissDialog()
         val useRoot = _uiState.value.isRootEnabled
+        val newPath = FileSystemEngine.joinPath(FileSystemEngine.parentOf(entry.path), newName)
         runBusy(ksuApp.getString(R.string.fm_rename)) {
             val res = withContext(Dispatchers.IO) {
                 FileSystemEngine.renameItem(entry.path, newName, useRoot)
             }
             res.onSuccess {
+                _uiState.update { st -> st.copy(highlightedPaths = st.highlightedPaths + newPath) }
                 showToast(ksuApp.getString(R.string.fm_op_success))
                 refreshBoth()
             }.onFailure {
@@ -592,6 +704,7 @@ class FileManagerViewModel : ViewModel() {
         val p = _uiState.value.activePaneState
         if (p.archive != null) return
         val useRoot = _uiState.value.isRootEnabled
+        val newPath = FileSystemEngine.joinPath(p.currentPath, name)
         runBusy(ksuApp.getString(R.string.fm_new_item)) {
             val res = withContext(Dispatchers.IO) {
                 when (kind) {
@@ -601,6 +714,7 @@ class FileManagerViewModel : ViewModel() {
                 }
             }
             res.onSuccess {
+                _uiState.update { st -> st.copy(highlightedPaths = st.highlightedPaths + newPath) }
                 showToast(ksuApp.getString(R.string.fm_op_success))
                 refreshPane(p.side)
             }.onFailure {
@@ -805,6 +919,7 @@ class FileManagerViewModel : ViewModel() {
                 }
             }
             res.onSuccess {
+                _uiState.update { st -> st.copy(highlightedPaths = st.highlightedPaths + destDir) }
                 showToast(ksuApp.getString(R.string.fm_op_success))
                 refreshPane(active.side)
             }.onFailure {
@@ -829,6 +944,7 @@ class FileManagerViewModel : ViewModel() {
                 ArchiveEngine.compressItems(entries.map { it.path }, outPath, format, useRoot)
             }
             res.onSuccess {
+                _uiState.update { st -> st.copy(highlightedPaths = st.highlightedPaths + outPath) }
                 showToast(ksuApp.getString(R.string.fm_op_success))
                 clearSelection(active.side)
                 refreshPane(active.side)
@@ -1415,6 +1531,51 @@ class FileManagerViewModel : ViewModel() {
         return defaults + loadCustomBookmarks()
     }
 
+    fun openInstalledApps() {
+        _uiState.update { it.copy(showInstalledApps = true, installedAppsLoading = true, showDrawer = false) }
+        viewModelScope.launch {
+            val apps = withContext(Dispatchers.IO) {
+                ApkInspector.listInstalledApps(ksuApp, includeSystem = true)
+            }
+            _uiState.update {
+                it.copy(installedApps = apps, installedAppsLoading = false)
+            }
+        }
+    }
+
+    fun closeInstalledApps() {
+        _uiState.update { it.copy(showInstalledApps = false) }
+    }
+
+    fun openInstalledAppDetail(app: InstalledAppEntry) {
+        _uiState.update { it.copy(activeDialog = FileManagerDialog.InstalledAppDetail(app)) }
+    }
+
+    fun jumpFromAppDetail(path: String) {
+        dismissDialog()
+        _uiState.update { it.copy(showInstalledApps = false) }
+        loadPane(_uiState.value.activePane, path, pushHistory = true)
+    }
+
+    fun openTextEditorBlank() {
+        closeDrawer()
+        val dir = _uiState.value.activePaneState.currentPath
+        val targetPath = FileSystemEngine.joinPath(dir, "untitled.txt")
+        _uiState.update {
+            it.copy(
+                textEditor = TextEditorState(
+                    title = "untitled.txt",
+                    sourcePath = targetPath,
+                    isRoot = _uiState.value.isRootEnabled,
+                    content = "",
+                    originalContent = "",
+                    encoding = "UTF-8",
+                    readOnly = false,
+                ),
+            )
+        }
+    }
+
     fun openAppExtractor(includeSystem: Boolean = false) {
         _uiState.update {
             it.copy(activeDialog = FileManagerDialog.AppExtractor(isLoading = true, includeSystem = includeSystem))
@@ -1436,7 +1597,7 @@ class FileManagerViewModel : ViewModel() {
         }
     }
 
-    fun extractInstalledApp(app: com.sukisu.nova.ui.screen.filemanager.InstalledAppEntry) {
+    fun extractInstalledApp(app: InstalledAppEntry) {
         val destDir = _uiState.value.activePaneState.currentPath
         val useRoot = _uiState.value.isRootEnabled
         val safeName = "${app.appName.replace(Regex("[^a-zA-Z0-9._-]"), "_")}_${app.packageName}.apk"
@@ -1455,6 +1616,7 @@ class FileManagerViewModel : ViewModel() {
                 }
             }
             res.onSuccess {
+                _uiState.update { st -> st.copy(highlightedPaths = st.highlightedPaths + destPath) }
                 showToast(ksuApp.getString(R.string.fm_extract_app_done, destPath))
                 refreshPane(_uiState.value.activePane)
             }.onFailure {
@@ -1472,6 +1634,33 @@ class FileManagerViewModel : ViewModel() {
     private fun loadScriptExecRoot(): Boolean =
         prefs.getBoolean(KEY_SCRIPT_EXEC_ROOT, _uiState.value.isRootEnabled)
 
+    private fun loadTerminalPreferences(): TerminalPreferences = TerminalPreferences(
+        fontSizeSp = prefs.getFloat(KEY_TERM_FONT_SIZE, 12f).coerceIn(8f, 24f),
+        boldFont = prefs.getBoolean(KEY_TERM_BOLD, false),
+        keepBlackTheme = prefs.getBoolean(KEY_TERM_KEEP_BLACK, true),
+        doubleConfirmExit = prefs.getBoolean(KEY_TERM_DOUBLE_CONFIRM, true),
+    )
+
+    fun updateTerminalPreferences(transform: (TerminalPreferences) -> TerminalPreferences) {
+        val next = transform(_uiState.value.terminalPrefs).let {
+            it.copy(fontSizeSp = it.fontSizeSp.coerceIn(8f, 24f))
+        }
+        prefs.edit()
+            .putFloat(KEY_TERM_FONT_SIZE, next.fontSizeSp)
+            .putBoolean(KEY_TERM_BOLD, next.boldFont)
+            .putBoolean(KEY_TERM_KEEP_BLACK, next.keepBlackTheme)
+            .putBoolean(KEY_TERM_DOUBLE_CONFIRM, next.doubleConfirmExit)
+            .apply()
+        _uiState.update { it.copy(terminalPrefs = next) }
+    }
+
+    fun setTerminalPreferencesOpen(open: Boolean) {
+        _uiState.update { state ->
+            val cur = state.scriptRunner ?: return@update state
+            state.copy(scriptRunner = cur.copy(showPreferences = open))
+        }
+    }
+
     fun openScriptActionDialog(entry: FileEntry) {
         _uiState.update {
             it.copy(
@@ -1480,7 +1669,7 @@ class FileManagerViewModel : ViewModel() {
                     envMode = loadScriptEnvMode(),
                     executeAsRoot = loadScriptExecRoot(),
                     rcMode = RcRunMode.AUTO,
-                    showPreferences = true,
+                    showPreferences = false,
                 ),
             )
         }
@@ -1517,6 +1706,23 @@ class FileManagerViewModel : ViewModel() {
         }
     }
 
+    fun openTerminalSimulator(
+        initialDir: String = _uiState.value.activePaneState.currentPath,
+        asRoot: Boolean = _uiState.value.isRootEnabled,
+    ) {
+        closeDrawer()
+        dismissDialog()
+        startTerminalSessionInternal(
+            isInteractive = true,
+            title = if (asRoot) "Root Shell" else "Terminal",
+            scriptPath = "",
+            workingDir = initialDir,
+            envMode = loadScriptEnvMode(),
+            asRoot = asRoot,
+            rcMode = RcRunMode.AUTO,
+        )
+    }
+
     fun executeScript(
         entry: FileEntry,
         envMode: ScriptEnvMode,
@@ -1524,55 +1730,131 @@ class FileManagerViewModel : ViewModel() {
         rcMode: RcRunMode,
     ) {
         dismissDialog()
-        stopScriptProcessInternal(markStopped = false)
+        startTerminalSessionInternal(
+            isInteractive = false,
+            title = entry.name,
+            scriptPath = entry.path,
+            workingDir = FileSystemEngine.parentOf(entry.path),
+            envMode = envMode,
+            asRoot = asRoot,
+            rcMode = rcMode,
+        )
+    }
 
-        val workDir = FileSystemEngine.parentOf(entry.path)
-        val now = System.currentTimeMillis()
+    private fun publishTerminalSnapshot() {
+        val snap = terminalEmulator.snapshot(
+            defaultFg = terminalDefaultFg,
+            defaultBg = terminalDefaultBg,
+            cursorBg = terminalCursorBg,
+            cursorFg = terminalCursorFg,
+        )
+        _uiState.update { state ->
+            val cur = state.scriptRunner ?: return@update state
+            state.copy(
+                scriptRunner = cur.copy(
+                    terminalRows = snap.rows,
+                    snapshotVersion = snap.version,
+                ),
+            )
+        }
+    }
+
+    private fun startTerminalSessionInternal(
+        isInteractive: Boolean,
+        title: String,
+        scriptPath: String,
+        workingDir: String,
+        envMode: ScriptEnvMode,
+        asRoot: Boolean,
+        rcMode: RcRunMode,
+    ) {
+        stopScriptProcessInternal(markStopped = false)
+        terminalEmulator.resize(lastTerminalCols, lastTerminalRows)
+        terminalEmulator.reset()
+        snapshotDirty.set(false)
+
         scriptAsRoot = asRoot
-        scriptShellPid = -1L
         scriptTempFiles = emptyList()
+        val now = System.currentTimeMillis()
+        val initialSnap = terminalEmulator.snapshot(
+            defaultFg = terminalDefaultFg,
+            defaultBg = terminalDefaultBg,
+            cursorBg = terminalCursorBg,
+            cursorFg = terminalCursorFg,
+        )
 
         _uiState.update {
             it.copy(
                 scriptRunner = ScriptRunnerState(
-                    title = entry.name,
-                    scriptPath = entry.path,
-                    workingDir = workDir,
+                    title = title,
+                    scriptPath = scriptPath,
+                    workingDir = workingDir,
                     envMode = envMode,
                     asRoot = asRoot,
                     rcMode = rcMode,
-                    resolvedModeLabel = if (FileSystemEngine.isRcFile(entry.name) && rcMode == RcRunMode.INIT_RC) "INIT.RC" else "SH",
-                    lines = listOf(
-                        ScriptOutputLine(
-                            id = scriptLineId.incrementAndGet(),
-                            text = "$ ${entry.path}",
-                            kind = ScriptOutputKind.SYSTEM,
-                        ),
-                    ),
+                    resolvedModeLabel = if (isInteractive) {
+                        if (asRoot) "ROOT" else "TERM"
+                    } else if (FileSystemEngine.isRcFile(title) && rcMode == RcRunMode.INIT_RC) {
+                        "INIT.RC"
+                    } else {
+                        "SH"
+                    },
+                    isInteractiveShell = isInteractive,
+                    isPty = false,
+                    terminalRows = initialSnap.rows,
+                    snapshotVersion = initialSnap.version,
+                    lines = emptyList(),
                     partialLine = "",
                     isRunning = true,
                     exitCode = null,
                     wasStopped = false,
+                    showPreferences = false,
                     startedAtMs = now,
                     finishedAtMs = null,
                 ),
             )
         }
 
+        snapshotTickerJob?.cancel()
+        snapshotTickerJob = viewModelScope.launch {
+            while (isActive) {
+                if (snapshotDirty.getAndSet(false)) {
+                    publishTerminalSnapshot()
+                }
+                delay(33L)
+            }
+        }
+
         scriptJob = viewModelScope.launch {
+            val cols = lastTerminalCols
+            val rows = lastTerminalRows
             val launchResult = withContext(Dispatchers.IO) {
-                ScriptExecutionEngine.launchScript(
-                    scriptPath = entry.path,
-                    workingDir = workDir,
-                    envMode = envMode,
-                    asRoot = asRoot,
-                    rcMode = rcMode,
-                )
+                if (isInteractive) {
+                    ScriptExecutionEngine.launchInteractiveShell(
+                        workingDir = workingDir,
+                        asRoot = asRoot,
+                        envMode = envMode,
+                        rows = rows,
+                        cols = cols,
+                    )
+                } else {
+                    ScriptExecutionEngine.launchScript(
+                        scriptPath = scriptPath,
+                        workingDir = workingDir,
+                        envMode = envMode,
+                        asRoot = asRoot,
+                        rcMode = rcMode,
+                        rows = rows,
+                        cols = cols,
+                    )
+                }
             }
 
             if (launchResult.isFailure) {
-                val msg = launchResult.exceptionOrNull()?.message ?: "Failed to launch script"
-                appendScriptLine(msg, ScriptOutputKind.STDERR)
+                val msg = launchResult.exceptionOrNull()?.message ?: "Failed to launch terminal session"
+                terminalEmulator.appendText("\u001B[91m$msg\u001B[0m\r\n", convertLfToCrlf = true)
+                publishTerminalSnapshot()
+                snapshotTickerJob?.cancel()
                 _uiState.update { state ->
                     val cur = state.scriptRunner ?: return@update state
                     state.copy(
@@ -1586,43 +1868,54 @@ class FileManagerViewModel : ViewModel() {
                 return@launch
             }
 
-            val launched = launchResult.getOrThrow()
-            scriptProcess = launched.process
-            scriptWriter = launched.writer
-            scriptTempFiles = launched.tempFilesToClean
+            val handle = launchResult.getOrThrow()
+            activeSession = handle
+            scriptTempFiles = handle.tempFilesToClean
+            runCatching { handle.resize(lastTerminalRows, lastTerminalCols) }
 
             _uiState.update { state ->
                 val cur = state.scriptRunner ?: return@update state
-                state.copy(scriptRunner = cur.copy(resolvedModeLabel = launched.resolvedModeLabel))
+                state.copy(
+                    scriptRunner = cur.copy(
+                        isPty = handle.isPty,
+                        resolvedModeLabel = handle.resolvedModeLabel,
+                    ),
+                )
             }
 
             val exitCode = withContext(Dispatchers.IO) {
+                val buf = ByteArray(4096)
                 try {
-                    coroutineScope {
-                        val stdoutJob = launch {
-                            readScriptStream(launched.process.inputStream, ScriptOutputKind.STDOUT, capturePid = true)
+                    while (true) {
+                        val read = handle.inputStream.read(buf)
+                        if (read < 0) break
+                        if (read > 0) {
+                            terminalEmulator.processBytes(buf, read, convertLfToCrlf = !handle.isPty)
+                            snapshotDirty.set(true)
                         }
-                        val stderrJob = launch {
-                            readScriptStream(launched.process.errorStream, ScriptOutputKind.STDERR, capturePid = false)
-                        }
-                        stdoutJob.join()
-                        stderrJob.join()
                     }
-                    runCatching { launched.process.waitFor() }.getOrDefault(-1)
-                } finally {
-                    val temps = scriptTempFiles
-                    scriptTempFiles = emptyList()
-                    ScriptExecutionEngine.cleanupTempFiles(temps, asRoot)
-                    runCatching { launched.writer.close() }
-                    if (scriptProcess === launched.process) {
-                        scriptProcess = null
-                        scriptWriter = null
-                        scriptShellPid = -1L
-                    }
+                } catch (_: Throwable) {
+                    // Stream closed on exit/kill.
                 }
+                val code = runCatching { handle.waitFor() }.getOrDefault(-1)
+                val temps = scriptTempFiles
+                scriptTempFiles = emptyList()
+                ScriptExecutionEngine.cleanupTempFiles(temps, asRoot)
+                handle.close()
+                if (activeSession === handle) {
+                    activeSession = null
+                }
+                code
             }
 
-            flushScriptPartialLine()
+            snapshotTickerJob?.cancel()
+            val curState = _uiState.value.scriptRunner
+            if (curState != null && !curState.wasStopped) {
+                val doneLine = ksuApp.getString(R.string.fm_term_process_done, exitCode)
+                terminalEmulator.appendText("\r\n\u001B[90m$doneLine\u001B[0m\r\n", convertLfToCrlf = true)
+            }
+            publishTerminalSnapshot()
+
             _uiState.update { state ->
                 val cur = state.scriptRunner ?: return@update state
                 if (cur.wasStopped) return@update state
@@ -1630,7 +1923,6 @@ class FileManagerViewModel : ViewModel() {
                     scriptRunner = cur.copy(
                         isRunning = false,
                         exitCode = exitCode,
-                        partialLine = "",
                         finishedAtMs = System.currentTimeMillis(),
                     ),
                 )
@@ -1638,159 +1930,71 @@ class FileManagerViewModel : ViewModel() {
         }
     }
 
-    private fun readScriptStream(
-        stream: InputStream,
-        kind: ScriptOutputKind,
-        capturePid: Boolean,
-    ) {
-        val reader = InputStreamReader(stream, Charsets.UTF_8)
-        val buffer = CharArray(2048)
-        val lineBuf = StringBuilder()
-        var pidCaptured = !capturePid
-
-        try {
-            while (true) {
-                val read = reader.read(buffer)
-                if (read < 0) break
-                if (read == 0) continue
-
-                val chunk = ScriptExecutionEngine.stripAnsi(String(buffer, 0, read))
-                val completed = mutableListOf<String>()
-
-                for (ch in chunk) {
-                    when (ch) {
-                        '\n' -> {
-                            val line = lineBuf.toString()
-                            lineBuf.clear()
-                            if (!pidCaptured && line.startsWith(ScriptExecutionEngine.PID_MARKER)) {
-                                scriptShellPid = line.removePrefix(ScriptExecutionEngine.PID_MARKER).trim().toLongOrNull() ?: -1L
-                                pidCaptured = true
-                            } else {
-                                completed += line
-                            }
-                        }
-
-                        '\r' -> {
-                            lineBuf.clear()
-                        }
-
-                        else -> lineBuf.append(ch)
-                    }
-                }
-
-                val partial = if (!pidCaptured && lineBuf.toString().startsWith(ScriptExecutionEngine.PID_MARKER)) {
-                    ""
-                } else {
-                    lineBuf.toString()
-                }
-                publishScriptChunk(completed, kind, if (kind == ScriptOutputKind.STDOUT) partial else null)
+    fun resizeTerminal(cols: Int, rows: Int) {
+        val c = cols.coerceIn(20, 240)
+        val r = rows.coerceIn(8, 120)
+        if (c == lastTerminalCols && r == lastTerminalRows) return
+        lastTerminalCols = c
+        lastTerminalRows = r
+        val changed = terminalEmulator.resize(c, r)
+        activeSession?.let { handle ->
+            viewModelScope.launch(Dispatchers.IO) {
+                runCatching { handle.resize(r, c) }
             }
-        } catch (_: Throwable) {
-            // Stream closed on process termination/stop.
-        } finally {
-            val remaining = lineBuf.toString()
-            if (remaining.isNotEmpty() && !(capturePid && !pidCaptured && remaining.startsWith(ScriptExecutionEngine.PID_MARKER))) {
-                appendScriptLine(remaining, kind)
-            }
-            runCatching { reader.close() }
+        }
+        if (changed && _uiState.value.scriptRunner != null) {
+            publishTerminalSnapshot()
         }
     }
 
-    private fun publishScriptChunk(
-        completed: List<String>,
-        kind: ScriptOutputKind,
-        partialStdout: String?,
-    ) {
-        if (completed.isEmpty() && partialStdout == null) return
-        synchronized(scriptLock) {
-            _uiState.update { state ->
-                val cur = state.scriptRunner ?: return@update state
-                val newLines = if (completed.isEmpty()) {
-                    cur.lines
-                } else {
-                    val merged = ArrayList<ScriptOutputLine>(cur.lines.size + completed.size)
-                    merged.addAll(cur.lines)
-                    for (text in completed) {
-                        merged.add(ScriptOutputLine(scriptLineId.incrementAndGet(), text, kind))
-                    }
-                    if (merged.size > MAX_SCRIPT_LINES) {
-                        merged.subList(merged.size - MAX_SCRIPT_LINES, merged.size).toList()
-                    } else {
-                        merged
-                    }
-                }
-                state.copy(
-                    scriptRunner = cur.copy(
-                        lines = newLines,
-                        partialLine = partialStdout ?: cur.partialLine,
-                    ),
-                )
+    fun sendTerminalBytes(bytes: ByteArray) {
+        val handle = activeSession ?: return
+        if (bytes.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                handle.outputStream.write(bytes)
+                handle.outputStream.flush()
             }
         }
     }
 
-    private fun appendScriptLine(text: String, kind: ScriptOutputKind) {
-        publishScriptChunk(listOf(text), kind, if (kind == ScriptOutputKind.STDOUT) "" else null)
-    }
-
-    private fun flushScriptPartialLine() {
-        synchronized(scriptLock) {
-            _uiState.update { state ->
-                val cur = state.scriptRunner ?: return@update state
-                if (cur.partialLine.isEmpty()) return@update state
-                val updated = (cur.lines + ScriptOutputLine(scriptLineId.incrementAndGet(), cur.partialLine, ScriptOutputKind.STDOUT))
-                    .takeLast(MAX_SCRIPT_LINES)
-                state.copy(scriptRunner = cur.copy(lines = updated, partialLine = ""))
-            }
-        }
+    fun sendTerminalText(text: String) {
+        if (text.isEmpty()) return
+        val handle = activeSession ?: return
+        val normalized = if (handle.isPty) text else text.replace('\r', '\n')
+        sendTerminalBytes(normalized.toByteArray(Charsets.UTF_8))
     }
 
     fun sendScriptInput(input: String, appendNewline: Boolean = true) {
-        val writer = scriptWriter ?: return
-        val echo = input.ifEmpty { "↵" }
-        appendScriptLine("> $echo", ScriptOutputKind.INPUT)
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                writer.write(if (appendNewline) "$input\n" else input)
-                writer.flush()
-            }.onFailure { err ->
-                appendScriptLine("stdin error: ${err.message}", ScriptOutputKind.STDERR)
-            }
-        }
+        val payload = if (appendNewline) "$input\r" else input
+        sendTerminalText(payload)
     }
+
+    fun getTerminalPlainText(): String = terminalEmulator.plainText()
 
     fun stopRunningScript() {
         stopScriptProcessInternal(markStopped = true)
     }
 
     private fun stopScriptProcessInternal(markStopped: Boolean) {
-        val proc = scriptProcess
-        val pid = scriptShellPid
+        val handle = activeSession
         val asRoot = scriptAsRoot
         val temps = scriptTempFiles
-        scriptProcess = null
-        scriptWriter = null
-        scriptShellPid = -1L
+        activeSession = null
         scriptTempFiles = emptyList()
+        snapshotTickerJob?.cancel()
+        snapshotTickerJob = null
         scriptJob?.cancel()
         scriptJob = null
 
         if (markStopped) {
+            val stoppedMsg = ksuApp.getString(R.string.fm_script_stopped)
+            terminalEmulator.appendText("\r\n\u001B[93m[$stoppedMsg]\u001B[0m\r\n", convertLfToCrlf = true)
+            publishTerminalSnapshot()
             _uiState.update { state ->
                 val cur = state.scriptRunner ?: return@update state
-                val flushedLines = if (cur.partialLine.isNotEmpty()) {
-                    cur.lines + ScriptOutputLine(scriptLineId.incrementAndGet(), cur.partialLine, ScriptOutputKind.STDOUT)
-                } else {
-                    cur.lines
-                }
                 state.copy(
                     scriptRunner = cur.copy(
-                        lines = (flushedLines + ScriptOutputLine(
-                            scriptLineId.incrementAndGet(),
-                            ksuApp.getString(R.string.fm_script_stopped),
-                            ScriptOutputKind.SYSTEM,
-                        )).takeLast(MAX_SCRIPT_LINES),
-                        partialLine = "",
                         isRunning = false,
                         wasStopped = true,
                         finishedAtMs = System.currentTimeMillis(),
@@ -1799,9 +2003,10 @@ class FileManagerViewModel : ViewModel() {
             }
         }
 
-        if (proc != null || pid > 0L || temps.isNotEmpty()) {
+        if (handle != null || temps.isNotEmpty()) {
             viewModelScope.launch(Dispatchers.IO) {
-                ScriptExecutionEngine.killScriptProcess(proc, pid, asRoot)
+                handle?.kill()
+                handle?.close()
                 ScriptExecutionEngine.cleanupTempFiles(temps, asRoot)
             }
         }
@@ -1809,36 +2014,38 @@ class FileManagerViewModel : ViewModel() {
 
     fun rerunScript() {
         val cur = _uiState.value.scriptRunner ?: return
-        val entry = FileEntry(
-            name = cur.title,
-            path = cur.scriptPath,
-            isDirectory = false,
-        )
-        executeScript(entry, cur.envMode, cur.asRoot, cur.rcMode)
+        if (cur.isInteractiveShell) {
+            openTerminalSimulator(cur.workingDir, cur.asRoot)
+        } else {
+            executeScript(
+                entry = FileEntry(name = cur.title, path = cur.scriptPath, isDirectory = false),
+                envMode = cur.envMode,
+                asRoot = cur.asRoot,
+                rcMode = cur.rcMode,
+            )
+        }
     }
 
     fun clearScriptOutput() {
-        synchronized(scriptLock) {
-            _uiState.update { state ->
-                val cur = state.scriptRunner ?: return@update state
-                state.copy(scriptRunner = cur.copy(lines = emptyList(), partialLine = ""))
-            }
-        }
+        terminalEmulator.reset()
+        publishTerminalSnapshot()
     }
 
     fun saveScriptOutput() {
         val cur = _uiState.value.scriptRunner ?: return
-        val text = buildString {
-            for (line in cur.lines) append(line.text).append('\n')
-            if (cur.partialLine.isNotEmpty()) append(cur.partialLine).append('\n')
+        val text = terminalEmulator.plainText()
+        val logName = if (cur.isInteractiveShell) {
+            "terminal_${System.currentTimeMillis()}.log"
+        } else {
+            "${cur.title.substringBeforeLast('.')}.log"
         }
-        val logName = "${cur.title.substringBeforeLast('.')}.log"
         val destPath = FileSystemEngine.joinPath(cur.workingDir, logName)
         viewModelScope.launch {
             val res = withContext(Dispatchers.IO) {
                 FileSystemEngine.writeFileBytes(destPath, text.toByteArray(Charsets.UTF_8), cur.asRoot)
             }
             res.onSuccess {
+                _uiState.update { st -> st.copy(highlightedPaths = st.highlightedPaths + destPath) }
                 showToast(ksuApp.getString(R.string.fm_script_log_saved, destPath))
                 refreshPane(_uiState.value.activePane)
             }.onFailure {
@@ -1848,22 +2055,23 @@ class FileManagerViewModel : ViewModel() {
     }
 
     fun closeScriptRunner() {
-        if (_uiState.value.scriptRunner?.isRunning == true) {
-            stopScriptProcessInternal(markStopped = true)
-        }
+        stopScriptProcessInternal(markStopped = false)
         _uiState.update { it.copy(scriptRunner = null) }
         refreshPane(_uiState.value.activePane)
     }
 
     override fun onCleared() {
-        val proc = scriptProcess
-        val pid = scriptShellPid
+        val handle = activeSession
         val asRoot = scriptAsRoot
         val temps = scriptTempFiles
+        activeSession = null
+        scriptTempFiles = emptyList()
+        snapshotTickerJob?.cancel()
         scriptJob?.cancel()
-        if (proc != null || pid > 0L || temps.isNotEmpty()) {
+        if (handle != null || temps.isNotEmpty()) {
             Thread {
-                ScriptExecutionEngine.killScriptProcess(proc, pid, asRoot)
+                handle?.kill()
+                handle?.close()
                 ScriptExecutionEngine.cleanupTempFiles(temps, asRoot)
             }.start()
         }
@@ -1873,9 +2081,13 @@ class FileManagerViewModel : ViewModel() {
     companion object {
         private const val PREFS_NAME = "wagurisu_fm_prefs"
         private const val KEY_BOOKMARKS = "custom_bookmarks"
+        private const val KEY_HOME_DIR = "home_dir"
         private const val KEY_SCRIPT_ENV_MODE = "script_env_mode"
         private const val KEY_SCRIPT_EXEC_ROOT = "script_exec_root"
-        private const val MAX_SCRIPT_LINES = 2000
+        private const val KEY_TERM_FONT_SIZE = "term_font_size_sp"
+        private const val KEY_TERM_BOLD = "term_bold_font"
+        private const val KEY_TERM_KEEP_BLACK = "term_keep_black"
+        private const val KEY_TERM_DOUBLE_CONFIRM = "term_double_confirm"
 
         fun computeBatchRename(
             original: String,

@@ -1,5 +1,9 @@
 package com.sukisu.nova.ui.screen.filemanager
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -8,9 +12,10 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,60 +30,76 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.sukisu.nova.R
-import com.sukisu.nova.ui.component.rememberControlledTextFieldState
-import kotlinx.coroutines.delay
-import java.util.Locale
 
 @Composable
 internal fun FmScriptActionDialog(
@@ -89,12 +110,7 @@ internal fun FmScriptActionDialog(
     onEdit: (FileEntry) -> Unit,
     onExecute: (FileEntry, ScriptEnvMode, Boolean, RcRunMode) -> Unit,
 ) {
-    val isRc = remember(dlg.entry.name) { FileSystemEngine.isRcFile(dlg.entry.name) }
-    val warnColor = if (theme.isDark) Color(0xFFFF5252) else Color(0xFFD32F2F)
-    val panelColor = if (theme.isDark) Color(0xFF2B2B2E) else theme.cardHighColor
-    val headerColor = if (theme.isDark) Color(0xFF3A3A3C) else theme.dialogColor
-    val dividerColor = if (theme.isDark) Color.White.copy(alpha = 0.12f) else theme.borderColor
-
+    val isRc = FileSystemEngine.isRcFile(dlg.entry.name)
     val radioColors = RadioButtonDefaults.colors(
         selectedColor = theme.accentColor,
         unselectedColor = theme.onSurfaceVariant,
@@ -105,682 +121,730 @@ internal fun FmScriptActionDialog(
         checkmarkColor = if (theme.isDark) Color(0xFF0C0C0E) else Color.White,
     )
 
-    Dialog(
+    FmAlertDialog(
+        theme = theme,
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .widthIn(max = 420.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .border(0.6.dp, dividerColor, RoundedCornerShape(14.dp)),
-        ) {
-            // Top action card (matches MT Manager dialog layout)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(headerColor)
-                    .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = dlg.entry.name,
-                    color = theme.onSurface,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        title = {
+            Text(
+                text = dlg.entry.name,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 16.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = stringResource(R.string.fm_script_select_action),
-                    color = theme.onSurfaceVariant,
-                    fontSize = 14.sp,
+                    fontSize = 13.5.sp,
+                    color = theme.onSurface,
                 )
-                AnimatedVisibility(
-                    visible = dlg.executeAsRoot,
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically(),
-                ) {
+                if (dlg.executeAsRoot) {
                     Text(
                         text = stringResource(R.string.fm_script_root_warning),
-                        color = warnColor,
-                        fontSize = 12.5.sp,
-                        lineHeight = 17.sp,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = theme.errorColor,
                     )
                 }
 
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+                AnimatedVisibility(
+                    visible = dlg.showPreferences,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut(),
                 ) {
-                    ScriptActionButton(
-                        label = stringResource(R.string.fm_script_preferences),
-                        color = theme.accentColor,
-                        onClick = { onUpdatePrefs(null, null, null, true) },
-                    )
-                    Spacer(modifier = Modifier.weight(1f))
-                    ScriptActionButton(
-                        label = stringResource(R.string.fm_script_edit),
-                        color = theme.accentColor,
-                        onClick = {
-                            onDismiss()
-                            onEdit(dlg.entry)
-                        },
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    ScriptActionButton(
-                        label = stringResource(R.string.fm_script_execute),
-                        color = theme.accentColor,
-                        bold = true,
-                        onClick = {
-                            onExecute(dlg.entry, dlg.envMode, dlg.executeAsRoot, dlg.rcMode)
-                        },
-                    )
-                }
-            }
-
-            // Attached Preferences Drawer
-            AnimatedVisibility(
-                visible = dlg.showPreferences,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(panelColor),
-                ) {
-                    Box(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(0.8.dp)
-                            .background(dividerColor),
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onUpdatePrefs(ScriptEnvMode.SYSTEM, null, null, false) }
-                            .padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                            .padding(top = 6.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(theme.cardHighColor)
+                            .border(0.6.dp, theme.borderColor, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        Text(
-                            text = stringResource(R.string.fm_script_env_system),
-                            color = theme.onSurface,
-                            fontSize = 14.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        RadioButton(
-                            selected = dlg.envMode == ScriptEnvMode.SYSTEM,
-                            onClick = { onUpdatePrefs(ScriptEnvMode.SYSTEM, null, null, false) },
-                            colors = radioColors,
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onUpdatePrefs(ScriptEnvMode.EXTENSION_PACK, null, null, false) }
-                            .padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.fm_script_env_ext),
-                            color = theme.onSurface,
-                            fontSize = 14.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        RadioButton(
-                            selected = dlg.envMode == ScriptEnvMode.EXTENSION_PACK,
-                            onClick = { onUpdatePrefs(ScriptEnvMode.EXTENSION_PACK, null, null, false) },
-                            colors = radioColors,
-                        )
-                    }
-
-                    if (isRc) {
-                        Box(
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(0.6.dp)
-                                .background(dividerColor),
-                        )
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onUpdatePrefs(ScriptEnvMode.SYSTEM, null, null, false) }
+                                .padding(end = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            RadioButton(
+                                selected = dlg.envMode == ScriptEnvMode.SYSTEM,
+                                onClick = { onUpdatePrefs(ScriptEnvMode.SYSTEM, null, null, false) },
+                                colors = radioColors,
+                            )
+                            Text(
+                                text = stringResource(R.string.fm_script_env_system),
+                                fontSize = 12.5.sp,
+                                color = theme.onSurface,
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onUpdatePrefs(ScriptEnvMode.EXTENSION_PACK, null, null, false) }
+                                .padding(end = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                selected = dlg.envMode == ScriptEnvMode.EXTENSION_PACK,
+                                onClick = { onUpdatePrefs(ScriptEnvMode.EXTENSION_PACK, null, null, false) },
+                                colors = radioColors,
+                            )
+                            Text(
+                                text = stringResource(R.string.fm_script_env_ext),
+                                fontSize = 12.5.sp,
+                                color = theme.onSurface,
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onUpdatePrefs(null, !dlg.executeAsRoot, null, false) }
+                                .padding(end = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = dlg.executeAsRoot,
+                                onCheckedChange = { onUpdatePrefs(null, it, null, false) },
+                                colors = checkColors,
+                            )
+                            Text(
+                                text = stringResource(R.string.fm_script_exec_root),
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = if (dlg.executeAsRoot) theme.errorColor else theme.onSurface,
+                            )
+                        }
+                        if (isRc) {
                             Text(
                                 text = stringResource(R.string.fm_script_rc_mode),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
                                 color = theme.onSurfaceVariant,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(start = 10.dp, top = 4.dp, bottom = 2.dp),
                             )
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                RcModeChip(
-                                    label = stringResource(R.string.fm_rc_mode_auto),
-                                    selected = dlg.rcMode == RcRunMode.AUTO,
-                                    theme = theme,
-                                    modifier = Modifier.weight(1f),
-                                ) { onUpdatePrefs(null, null, RcRunMode.AUTO, false) }
-                                RcModeChip(
-                                    label = stringResource(R.string.fm_rc_mode_shell),
-                                    selected = dlg.rcMode == RcRunMode.SHELL,
-                                    theme = theme,
-                                    modifier = Modifier.weight(1f),
-                                ) { onUpdatePrefs(null, null, RcRunMode.SHELL, false) }
-                                RcModeChip(
-                                    label = stringResource(R.string.fm_rc_mode_init),
-                                    selected = dlg.rcMode == RcRunMode.INIT_RC,
-                                    theme = theme,
-                                    modifier = Modifier.weight(1f),
-                                ) { onUpdatePrefs(null, null, RcRunMode.INIT_RC, false) }
+                                listOf(
+                                    RcRunMode.AUTO to R.string.fm_rc_mode_auto,
+                                    RcRunMode.SHELL to R.string.fm_rc_mode_shell,
+                                    RcRunMode.INIT_RC to R.string.fm_rc_mode_init,
+                                ).forEach { (mode, labelRes) ->
+                                    val selected = dlg.rcMode == mode
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(7.dp))
+                                            .background(if (selected) theme.accentColor.copy(alpha = 0.22f) else theme.cardColor)
+                                            .border(0.6.dp, if (selected) theme.accentColor else theme.borderColor, RoundedCornerShape(7.dp))
+                                            .clickable { onUpdatePrefs(null, null, mode, false) }
+                                            .padding(vertical = 5.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = stringResource(labelRes),
+                                            fontSize = 11.sp,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (selected) theme.accentColor else theme.onSurface,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(0.8.dp)
-                            .background(dividerColor),
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onUpdatePrefs(null, !dlg.executeAsRoot, null, false) }
-                            .padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.fm_script_exec_root),
-                            color = theme.onSurface,
-                            fontSize = 14.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Checkbox(
-                            checked = dlg.executeAsRoot,
-                            onCheckedChange = { onUpdatePrefs(null, it, null, false) },
-                            colors = checkColors,
-                        )
-                    }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun ScriptActionButton(
-    label: String,
-    color: Color,
-    bold: Boolean = false,
-    onClick: () -> Unit,
-) {
-    Text(
-        text = label,
-        color = color,
-        fontSize = 13.sp,
-        fontWeight = if (bold) FontWeight.Bold else FontWeight.SemiBold,
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 10.dp),
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                FmDialogTextButton(stringResource(R.string.fm_script_edit), theme.onSurfaceVariant) {
+                    onEdit(dlg.entry)
+                }
+                FmDialogTextButton(stringResource(R.string.fm_script_execute), theme.accentColor) {
+                    onExecute(dlg.entry, dlg.envMode, dlg.executeAsRoot, dlg.rcMode)
+                }
+            }
+        },
+        dismissButton = {
+            FmDialogTextButton(stringResource(R.string.fm_script_preferences), theme.onSurfaceVariant) {
+                onUpdatePrefs(null, null, null, true)
+            }
+        },
     )
-}
-
-@Composable
-private fun RcModeChip(
-    label: String,
-    selected: Boolean,
-    theme: FileManagerTheme,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) theme.accentColor.copy(alpha = 0.22f) else Color.Transparent)
-            .border(
-                width = 0.8.dp,
-                color = if (selected) theme.accentColor else theme.borderColor,
-                shape = RoundedCornerShape(8.dp),
-            )
-            .clickable(onClick = onClick)
-            .padding(vertical = 7.dp, horizontal = 4.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            color = if (selected) theme.accentColor else theme.onSurfaceVariant,
-            fontSize = 11.5.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
 }
 
 @Composable
 internal fun FileManagerScriptRunnerOverlay(
     runner: ScriptRunnerState,
+    prefs: TerminalPreferences,
+    expansionPackLabel: String?,
     theme: FileManagerTheme,
     topPadding: Dp,
-    onSendInput: (String, Boolean) -> Unit,
+    onSendBytes: (ByteArray) -> Unit,
+    onSendText: (String) -> Unit,
+    onResizeTerminal: (cols: Int, rows: Int) -> Unit,
+    onGetPlainText: () -> String,
+    onUpdatePrefs: ((TerminalPreferences) -> TerminalPreferences) -> Unit,
+    onSetPreferencesOpen: (Boolean) -> Unit,
     onStop: () -> Unit,
     onRerun: () -> Unit,
-    onCopyOutput: (String) -> Unit,
     onSaveLog: () -> Unit,
-    onClear: () -> Unit,
     onClose: () -> Unit,
 ) {
-    var fontSizeSp by remember { mutableFloatStateOf(12f) }
-    var stdinText by remember { mutableStateOf("") }
-    var showStopConfirm by remember { mutableStateOf(false) }
-    var nowMs by remember(runner.startedAtMs) { mutableLongStateOf(System.currentTimeMillis()) }
-
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val textMeasurer = rememberTextMeasurer()
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusRequester = remember { FocusRequester() }
     val listState = rememberLazyListState()
-    val horizontalScroll = rememberScrollState()
-    val bottomInsets = WindowInsets.ime.union(WindowInsets.navigationBars).union(WindowInsets.captionBar)
 
-    LaunchedEffect(runner.isRunning, runner.startedAtMs) {
-        while (runner.isRunning) {
-            nowMs = System.currentTimeMillis()
-            delay(500L)
-        }
-        nowMs = runner.finishedAtMs ?: System.currentTimeMillis()
+    var ctrlActive by remember { mutableStateOf(false) }
+    var altActive by remember { mutableStateOf(false) }
+    var menuExpanded by remember { mutableStateOf(false) }
+    var keyboardVisibleHint by remember { mutableStateOf(false) }
+    var lastExitPressMs by remember { mutableLongStateOf(0L) }
+
+    val sentinel = " "
+    var hiddenInput by remember {
+        mutableStateOf(TextFieldValue(sentinel, TextRange(sentinel.length)))
     }
 
-    val totalItems = runner.lines.size + if (runner.partialLine.isNotEmpty()) 1 else 0
-    LaunchedEffect(totalItems, runner.partialLine) {
-        if (totalItems > 0) {
-            listState.scrollToItem(totalItems - 1)
-        }
-    }
+    val canvasBg = if (prefs.keepBlackTheme || theme.isDark) Color(0xFF000000) else Color(0xFF101216)
+    val fontWeight = if (prefs.boldFont) FontWeight.Bold else FontWeight.Normal
+    val lineHeightSp = prefs.fontSizeSp * 1.28f
 
-    val elapsedSec = ((if (runner.isRunning) nowMs else (runner.finishedAtMs ?: nowMs)) - runner.startedAtMs)
-        .coerceAtLeast(0L) / 1000L
-    val elapsedLabel = String.format(Locale.ROOT, "%02d:%02d", elapsedSec / 60L, elapsedSec % 60L)
-
-    val statusColor = when {
-        runner.isRunning -> Color(0xFF58A6FF)
-        runner.wasStopped -> Color(0xFFD29922)
-        runner.exitCode == 0 -> Color(0xFF3FB950)
-        else -> Color(0xFFFF7B72)
-    }
-    val statusText = when {
-        runner.isRunning -> stringResource(R.string.fm_script_running)
-        runner.wasStopped -> stringResource(R.string.fm_script_stopped)
-        runner.exitCode == 0 -> stringResource(R.string.fm_script_finished_ok)
-        else -> stringResource(R.string.fm_script_finished_err, runner.exitCode ?: -1)
-    }
-
-    val requestClose = {
-        if (runner.isRunning) {
-            showStopConfirm = true
+    val requestExit: () -> Unit = {
+        if (runner.isRunning && prefs.doubleConfirmExit) {
+            val now = System.currentTimeMillis()
+            if (now - lastExitPressMs < 2000L) {
+                onClose()
+            } else {
+                lastExitPressMs = now
+                Toast.makeText(context, R.string.fm_term_exit_again, Toast.LENGTH_SHORT).show()
+            }
         } else {
             onClose()
         }
     }
 
+    val processTypedChar: (Char) -> Unit = { ch ->
+        when {
+            ch == '\n' || ch == '\r' -> onSendBytes(byteArrayOf('\r'.code.toByte()))
+            ctrlActive -> {
+                val lower = ch.lowercaseChar()
+                val ctrlByte = when {
+                    lower in 'a'..'z' -> (lower.code - 'a'.code + 1).toByte()
+                    ch == '[' -> 0x1B.toByte()
+                    ch == '\\' -> 0x1C.toByte()
+                    ch == ']' -> 0x1D.toByte()
+                    ch == ' ' || ch == '@' -> 0x00.toByte()
+                    else -> ch.code.toByte()
+                }
+                ctrlActive = false
+                onSendBytes(byteArrayOf(ctrlByte))
+            }
+            altActive -> {
+                altActive = false
+                onSendBytes(byteArrayOf(0x1B.toByte()) + ch.toString().toByteArray(Charsets.UTF_8))
+            }
+            else -> onSendText(ch.toString())
+        }
+    }
+
+    val isNearBottom by remember {
+        derivedStateOf {
+            val layout = listState.layoutInfo
+            val total = layout.totalItemsCount
+            val lastVisible = layout.visibleItemsInfo.lastOrNull()?.index ?: 0
+            total <= 1 || lastVisible >= total - 4
+        }
+    }
+
+    LaunchedEffect(runner.snapshotVersion, runner.terminalRows.size) {
+        if (isNearBottom && runner.terminalRows.isNotEmpty()) {
+            listState.scrollToItem((runner.terminalRows.size - 1).coerceAtLeast(0))
+        }
+    }
+
+    if (runner.showPreferences) {
+        MtTerminalPreferencesScreen(
+            prefs = prefs,
+            expansionPackLabel = expansionPackLabel,
+            topPadding = topPadding,
+            onUpdatePrefs = onUpdatePrefs,
+            onClose = { onSetPreferencesOpen(false) },
+        )
+        return
+    }
+
+    val bottomInsets = WindowInsets.ime.union(WindowInsets.navigationBars).union(WindowInsets.captionBar)
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0D1117))
+            .background(canvasBg)
             .padding(top = topPadding)
             .windowInsetsPadding(bottomInsets),
     ) {
-        // Header bar
+        // Pure edge-to-edge MT terminal screen buffer (zero bulky header bar).
+        BoxWithConstraints(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .pointerInput(prefs.fontSizeSp) {
+                    detectTransformGestures { _, _, zoom, _ ->
+                        if (zoom != 1f) {
+                            onUpdatePrefs { p -> p.copy(fontSizeSp = (p.fontSizeSp * zoom).coerceIn(8f, 24f)) }
+                        }
+                    }
+                }
+                .clickable(interactionSource = null, indication = null) {
+                    runCatching { focusRequester.requestFocus() }
+                    keyboardController?.show()
+                    keyboardVisibleHint = true
+                },
+        ) {
+            val horizPadPx = with(density) { 8.dp.toPx() }
+            val vertPadPx = with(density) { 6.dp.toPx() }
+            val cellWidthPx = remember(prefs.fontSizeSp, prefs.boldFont) {
+                textMeasurer.measure(
+                    text = "MMMMMMMMMM",
+                    style = TextStyle(
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = prefs.fontSizeSp.sp,
+                        fontWeight = fontWeight,
+                    ),
+                ).size.width / 10f
+            }.coerceAtLeast(6f)
+            val cellHeightPx = with(density) { lineHeightSp.sp.toPx() }.coerceAtLeast(10f)
+
+            val cols = ((constraints.maxWidth - horizPadPx) / cellWidthPx).toInt().coerceIn(24, 160)
+            val rows = ((constraints.maxHeight - vertPadPx) / cellHeightPx).toInt().coerceIn(8, 96)
+
+            LaunchedEffect(cols, rows) {
+                onResizeTerminal(cols, rows)
+            }
+
+            // Invisible direct-input sentinel capturing soft & hardware keyboard straight into PTY.
+            BasicTextField(
+                value = hiddenInput,
+                onValueChange = { next ->
+                    val newText = next.text
+                    when {
+                        newText.length < sentinel.length -> {
+                            onSendBytes(byteArrayOf(0x7F.toByte()))
+                        }
+                        newText.startsWith(sentinel) -> {
+                            val inserted = newText.substring(sentinel.length)
+                            for (ch in inserted) processTypedChar(ch)
+                        }
+                        newText.isEmpty() -> {
+                            onSendBytes(byteArrayOf(0x7F.toByte()))
+                        }
+                        else -> {
+                            for (ch in newText) processTypedChar(ch)
+                        }
+                    }
+                    hiddenInput = TextFieldValue(sentinel, TextRange(sentinel.length))
+                },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Ascii,
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.None,
+                ),
+                textStyle = TextStyle(color = Color.Transparent, fontSize = 1.sp),
+                cursorBrush = SolidColor(Color.Transparent),
+                modifier = Modifier
+                    .size(1.dp)
+                    .alpha(0f)
+                    .focusRequester(focusRequester)
+                    .onPreviewKeyEvent { ev ->
+                        if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        when (ev.key) {
+                            Key.Enter, Key.NumPadEnter -> {
+                                onSendBytes(byteArrayOf('\r'.code.toByte()))
+                                true
+                            }
+                            Key.Backspace -> {
+                                onSendBytes(byteArrayOf(0x7F.toByte()))
+                                true
+                            }
+                            Key.Tab -> {
+                                onSendBytes(byteArrayOf('\t'.code.toByte()))
+                                true
+                            }
+                            Key.Escape -> {
+                                onSendBytes(byteArrayOf(0x1B.toByte()))
+                                true
+                            }
+                            Key.DirectionUp -> {
+                                onSendText("\u001B[A")
+                                true
+                            }
+                            Key.DirectionDown -> {
+                                onSendText("\u001B[B")
+                                true
+                            }
+                            Key.DirectionRight -> {
+                                onSendText("\u001B[C")
+                                true
+                            }
+                            Key.DirectionLeft -> {
+                                onSendText("\u001B[D")
+                                true
+                            }
+                            else -> false
+                        }
+                    },
+            )
+
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 4.dp, vertical = 3.dp),
+            ) {
+                itemsIndexed(
+                    items = runner.terminalRows,
+                    key = { index, _ -> index },
+                ) { _, rowText ->
+                    Text(
+                        text = rowText,
+                        color = Color(0xFFE6EDF3),
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = fontWeight,
+                        fontSize = prefs.fontSizeSp.sp,
+                        lineHeight = lineHeightSp.sp,
+                        softWrap = false,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+
+        // Authentic MT 2-row 7-column Extra Keys Bar
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF14161A))
+                .border(0.5.dp, Color.White.copy(alpha = 0.08f)),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(36.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ExtraKeyButton("Esc", Modifier.weight(1f)) { onSendBytes(byteArrayOf(0x1B.toByte())) }
+                ExtraKeyButton("Tab", Modifier.weight(1f)) { onSendBytes(byteArrayOf('\t'.code.toByte())) }
+                ExtraKeyButton("PgUp", Modifier.weight(1f)) { onSendText("\u001B[5~") }
+                ExtraKeyButton("Home", Modifier.weight(1f)) { onSendText("\u001B[H") }
+                ExtraKeyButton("▲", Modifier.weight(1f)) { onSendText("\u001B[A") }
+                ExtraKeyButton("End", Modifier.weight(1f)) { onSendText("\u001B[F") }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(36.dp)
+                        .clickable { menuExpanded = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.MoreVert,
+                        contentDescription = null,
+                        tint = Color(0xFFE6EDF3),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                        containerColor = Color(0xFF1E2228),
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.fm_menu_exit), color = Color(0xFFFF7B72)) },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = Color(0xFFFF7B72)) },
+                            onClick = { menuExpanded = false; requestExit() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.fm_term_prefs), color = Color(0xFFE6EDF3)) },
+                            leadingIcon = { Icon(Icons.Rounded.Settings, null, tint = Color(0xFFE6EDF3)) },
+                            onClick = { menuExpanded = false; onSetPreferencesOpen(true) },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.fm_term_paste), color = Color(0xFFE6EDF3)) },
+                            leadingIcon = { Icon(Icons.Rounded.Code, null, tint = Color(0xFFE6EDF3)) },
+                            onClick = {
+                                menuExpanded = false
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                val pasted = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                                if (pasted.isNotEmpty()) onSendText(pasted)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.terminal_action_copy), color = Color(0xFFE6EDF3)) },
+                            leadingIcon = { Icon(Icons.Rounded.ContentCopy, null, tint = Color(0xFFE6EDF3)) },
+                            onClick = {
+                                menuExpanded = false
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                cm?.setPrimaryClip(ClipData.newPlainText("WaguriSU Terminal", onGetPlainText()))
+                                Toast.makeText(context, R.string.fm_script_copied, Toast.LENGTH_SHORT).show()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.fm_script_save_log), color = Color(0xFFE6EDF3)) },
+                            leadingIcon = { Icon(Icons.Rounded.Save, null, tint = Color(0xFFE6EDF3)) },
+                            onClick = { menuExpanded = false; onSaveLog() },
+                        )
+                        if (runner.isRunning) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.fm_script_stop), color = Color(0xFFFFA657)) },
+                                leadingIcon = { Icon(Icons.Rounded.Stop, null, tint = Color(0xFFFFA657)) },
+                                onClick = { menuExpanded = false; onStop() },
+                            )
+                        } else {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.fm_script_rerun), color = Color(0xFF56D364)) },
+                                leadingIcon = { Icon(Icons.Rounded.Refresh, null, tint = Color(0xFF56D364)) },
+                                onClick = { menuExpanded = false; onRerun() },
+                            )
+                        }
+                    }
+                }
+            }
+            HorizontalDivider(thickness = 0.5.dp, color = Color.White.copy(alpha = 0.06f))
+            Row(
+                modifier = Modifier.fillMaxWidth().height(36.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ExtraKeyButton("Ctrl", Modifier.weight(1f), active = ctrlActive) {
+                    ctrlActive = !ctrlActive
+                }
+                ExtraKeyButton("Alt", Modifier.weight(1f), active = altActive) {
+                    altActive = !altActive
+                }
+                ExtraKeyButton("PgDn", Modifier.weight(1f)) { onSendText("\u001B[6~") }
+                ExtraKeyButton("◄", Modifier.weight(1f)) { onSendText("\u001B[D") }
+                ExtraKeyButton("▼", Modifier.weight(1f)) { onSendText("\u001B[B") }
+                ExtraKeyButton("►", Modifier.weight(1f)) { onSendText("\u001B[C") }
+                ExtraKeyButton("Im", Modifier.weight(1f), active = keyboardVisibleHint) {
+                    runCatching { focusRequester.requestFocus() }
+                    if (keyboardVisibleHint) {
+                        keyboardController?.hide()
+                        keyboardVisibleHint = false
+                    } else {
+                        keyboardController?.show()
+                        keyboardVisibleHint = true
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExtraKeyButton(
+    label: String,
+    modifier: Modifier = Modifier,
+    active: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .height(36.dp)
+            .background(if (active) Color(0xFF2196F3).copy(alpha = 0.30f) else Color.Transparent)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            color = if (active) Color(0xFF5CF2FF) else Color(0xFFE6EDF3),
+            fontSize = 12.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun MtTerminalPreferencesScreen(
+    prefs: TerminalPreferences,
+    expansionPackLabel: String?,
+    topPadding: Dp,
+    onUpdatePrefs: ((TerminalPreferences) -> TerminalPreferences) -> Unit,
+    onClose: () -> Unit,
+) {
+    val bottomInsets = WindowInsets.navigationBars.union(WindowInsets.captionBar)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF121417))
+            .padding(top = topPadding)
+            .windowInsetsPadding(bottomInsets),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF161B22))
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .background(Color(0xFF1A1D22))
+                .padding(horizontal = 8.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                 contentDescription = null,
                 tint = Color(0xFFE6EDF3),
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(36.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = requestClose)
+                    .clickable(onClick = onClose)
                     .padding(6.dp),
             )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = runner.title,
-                    color = Color(0xFFE6EDF3),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RunnerBadge(
-                        text = if (runner.asRoot) "ROOT" else "USER",
-                        color = if (runner.asRoot) Color(0xFF3FB950) else Color(0xFF8B949E),
-                    )
-                    RunnerBadge(
-                        text = if (runner.envMode == ScriptEnvMode.EXTENSION_PACK) {
-                            stringResource(R.string.fm_script_env_tag_ext)
-                        } else {
-                            stringResource(R.string.fm_script_env_tag_sys)
-                        },
-                        color = Color(0xFF58A6FF),
-                    )
-                    if (runner.resolvedModeLabel.isNotEmpty()) {
-                        RunnerBadge(text = runner.resolvedModeLabel, color = Color(0xFFD2A8FF))
-                    }
-                    Text(
-                        text = elapsedLabel,
-                        color = Color(0xFF8B949E),
-                        fontSize = 10.5.sp,
-                        fontFamily = FontFamily.Monospace,
-                    )
-                }
-            }
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(statusColor.copy(alpha = 0.16f))
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                if (runner.isRunning) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(11.dp),
-                        strokeWidth = 1.6.dp,
-                        color = statusColor,
-                    )
-                }
-                Text(
-                    text = statusText,
-                    color = statusColor,
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                )
-            }
+            Text(
+                text = stringResource(R.string.fm_term_prefs),
+                color = Color(0xFFE6EDF3),
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Medium,
+            )
         }
 
-        // Toolbar row
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Color(0xFF161B22))
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (runner.isRunning) {
-                ConsoleToolPill(
-                    label = stringResource(R.string.fm_script_stop),
-                    icon = Icons.Rounded.Stop,
-                    tint = Color(0xFFFF7B72),
-                    onClick = onStop,
-                )
-            } else {
-                ConsoleToolPill(
-                    label = stringResource(R.string.fm_script_rerun),
-                    icon = Icons.Rounded.Refresh,
-                    tint = Color(0xFF58A6FF),
-                    onClick = onRerun,
-                )
-            }
-            ConsoleToolPill(
-                label = stringResource(R.string.terminal_action_copy),
-                icon = Icons.Rounded.ContentCopy,
-                tint = Color(0xFFD0D7DE),
-                onClick = {
-                    val text = buildString {
-                        for (line in runner.lines) append(line.text).append('\n')
-                        if (runner.partialLine.isNotEmpty()) append(runner.partialLine)
-                    }
-                    onCopyOutput(text)
-                },
-            )
-            ConsoleToolPill(
-                label = stringResource(R.string.fm_script_save_log),
-                icon = Icons.Rounded.Save,
-                tint = Color(0xFFD0D7DE),
-                onClick = onSaveLog,
-            )
-            ConsoleToolPill(
-                label = stringResource(R.string.terminal_action_clear),
-                icon = Icons.Rounded.DeleteOutline,
-                tint = Color(0xFFD0D7DE),
-                onClick = onClear,
-            )
-            ConsoleTextPill("A-") { fontSizeSp = (fontSizeSp - 1f).coerceAtLeast(9f) }
-            ConsoleTextPill("A+") { fontSizeSp = (fontSizeSp + 1f).coerceAtMost(20f) }
-        }
-
-        Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.1f)))
-
-        // Live streaming output
-        LazyColumn(
-            state = listState,
+        Column(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .horizontalScroll(horizontalScroll)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+                .padding(vertical = 8.dp),
         ) {
-            items(runner.lines, key = { it.id }) { line ->
-                val color = when (line.kind) {
-                    ScriptOutputKind.STDOUT -> Color(0xFFE6EDF3)
-                    ScriptOutputKind.STDERR -> Color(0xFFFF7B72)
-                    ScriptOutputKind.INPUT -> Color(0xFF58A6FF)
-                    ScriptOutputKind.SYSTEM -> Color(0xFF8B949E)
+            // Font weight toggle
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onUpdatePrefs { it.copy(boldFont = !it.boldFont) } }
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Tune, null, tint = Color(0xFF8B949E), modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(16.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.fm_term_font), color = Color(0xFFE6EDF3), fontSize = 15.sp)
+                    Text(
+                        text = stringResource(if (prefs.boldFont) R.string.fm_term_font_bold else R.string.fm_term_font_default),
+                        color = Color(0xFF8B949E),
+                        fontSize = 12.5.sp,
+                    )
                 }
-                Text(
-                    text = line.text,
-                    color = color,
-                    fontSize = fontSizeSp.sp,
-                    lineHeight = (fontSizeSp * 1.42f).sp,
-                    fontFamily = FontFamily.Monospace,
-                    softWrap = false,
+            }
+
+            // Font size stepper
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.PlayArrow, null, tint = Color(0xFF8B949E), modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(16.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.fm_term_font_size), color = Color(0xFFE6EDF3), fontSize = 15.sp)
+                    Text("${prefs.fontSizeSp.toInt()}", color = Color(0xFF8B949E), fontSize = 12.5.sp)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF23272E))
+                            .clickable { onUpdatePrefs { it.copy(fontSizeSp = (it.fontSizeSp - 1f).coerceAtLeast(8f)) } },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("−", color = Color(0xFFE6EDF3), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF23272E))
+                            .clickable { onUpdatePrefs { it.copy(fontSizeSp = (it.fontSizeSp + 1f).coerceAtMost(24f)) } },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("+", color = Color(0xFFE6EDF3), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            HorizontalDivider(thickness = 0.5.dp, color = Color.White.copy(alpha = 0.08f))
+
+            // Keep black theme switch
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onUpdatePrefs { it.copy(keepBlackTheme = !it.keepBlackTheme) } }
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.fm_term_keep_black), color = Color(0xFFE6EDF3), fontSize = 15.sp)
+                    Text(stringResource(R.string.fm_term_keep_black_desc), color = Color(0xFF8B949E), fontSize = 12.sp)
+                }
+                Switch(
+                    checked = prefs.keepBlackTheme,
+                    onCheckedChange = { checked -> onUpdatePrefs { it.copy(keepBlackTheme = checked) } },
+                    colors = SwitchDefaults.colors(checkedTrackColor = Color(0xFF2196F3)),
                 )
             }
-            if (runner.partialLine.isNotEmpty()) {
-                item(key = "partial_line") {
+
+            // Double confirm to exit switch
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onUpdatePrefs { it.copy(doubleConfirmExit = !it.doubleConfirmExit) } }
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.fm_term_double_confirm), color = Color(0xFFE6EDF3), fontSize = 15.sp)
+                    Text(stringResource(R.string.fm_term_double_confirm_desc), color = Color(0xFF8B949E), fontSize = 12.sp)
+                }
+                Switch(
+                    checked = prefs.doubleConfirmExit,
+                    onCheckedChange = { checked -> onUpdatePrefs { it.copy(doubleConfirmExit = checked) } },
+                    colors = SwitchDefaults.colors(checkedTrackColor = Color(0xFF2196F3)),
+                )
+            }
+
+            HorizontalDivider(thickness = 0.5.dp, color = Color.White.copy(alpha = 0.08f))
+
+            // Terminal Expansion Pack status
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Extension, null, tint = if (expansionPackLabel != null) Color(0xFF56D364) else Color(0xFF8B949E), modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(16.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.fm_term_expansion_pack), color = Color(0xFFE6EDF3), fontSize = 15.sp)
                     Text(
-                        text = "${runner.partialLine}▌",
-                        color = Color(0xFFE6EDF3),
-                        fontSize = fontSizeSp.sp,
-                        lineHeight = (fontSizeSp * 1.42f).sp,
-                        fontFamily = FontFamily.Monospace,
-                        softWrap = false,
+                        text = if (expansionPackLabel != null) {
+                            stringResource(R.string.fm_term_expansion_ready, expansionPackLabel)
+                        } else {
+                            stringResource(R.string.fm_term_expansion_none)
+                        },
+                        color = if (expansionPackLabel != null) Color(0xFF56D364) else Color(0xFF8B949E),
+                        fontSize = 12.sp,
                     )
                 }
             }
         }
-
-        // Interactive stdin bar (while running)
-        if (runner.isRunning) {
-            Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.1f)))
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color(0xFF161B22))
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    ConsoleTextPill("Enter") { onSendInput("", true) }
-                    listOf("y", "n", "1", "2", "3", "0").forEach { key ->
-                        ConsoleTextPill(key) { onSendInput(key, true) }
-                    }
-                    ConsoleTextPill("Ctrl+C", tint = Color(0xFFFF7B72)) { onStop() }
-                }
-
-                val inputState = rememberControlledTextFieldState(stdinText) { stdinText = it }
-                val submitInput: () -> Unit = {
-                    val value = stdinText
-                    inputState.clearText()
-                    stdinText = ""
-                    onSendInput(value, true)
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF0D1117))
-                            .border(0.6.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                    ) {
-                        BasicTextField(
-                            state = inputState,
-                            lineLimits = TextFieldLineLimits.SingleLine,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                            onKeyboardAction = { submitInput() },
-                            textStyle = TextStyle(
-                                color = Color(0xFFE6EDF3),
-                                fontSize = 13.sp,
-                                fontFamily = FontFamily.Monospace,
-                            ),
-                            cursorBrush = SolidColor(Color(0xFF58A6FF)),
-                            modifier = Modifier.fillMaxWidth(),
-                            decorator = { inner ->
-                                if (stdinText.isEmpty()) {
-                                    Text(
-                                        text = stringResource(R.string.fm_script_input_hint),
-                                        color = Color(0xFF6E7681),
-                                        fontSize = 12.sp,
-                                    )
-                                }
-                                inner()
-                            },
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF58A6FF).copy(alpha = 0.2f))
-                            .clickable(onClick = submitInput),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.Send,
-                            contentDescription = null,
-                            tint = Color(0xFF58A6FF),
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    if (showStopConfirm) {
-        FmAlertDialog(
-            theme = theme,
-            onDismissRequest = { showStopConfirm = false },
-            title = { Text(stringResource(R.string.fm_script_stop_close_title)) },
-            text = { Text(stringResource(R.string.fm_script_stop_close_msg)) },
-            confirmButton = {
-                FmDialogTextButton(
-                    label = stringResource(R.string.fm_script_stop_and_close),
-                    color = theme.errorColor,
-                ) {
-                    showStopConfirm = false
-                    onClose()
-                }
-            },
-            dismissButton = {
-                FmDialogTextButton(
-                    label = stringResource(R.string.cancel),
-                    color = theme.accentColor,
-                ) {
-                    showStopConfirm = false
-                }
-            },
-        )
-    }
-}
-
-@Composable
-private fun RunnerBadge(text: String, color: Color) {
-    Text(
-        text = text,
-        color = color,
-        fontSize = 9.5.sp,
-        fontWeight = FontWeight.Bold,
-        fontFamily = FontFamily.Monospace,
-        modifier = Modifier
-            .clip(RoundedCornerShape(4.dp))
-            .background(color.copy(alpha = 0.16f))
-            .padding(horizontal = 5.dp, vertical = 1.dp),
-    )
-}
-
-@Composable
-private fun ConsoleToolPill(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    tint: Color,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(7.dp))
-            .background(tint.copy(alpha = 0.14f))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(14.dp))
-        Text(label, color = tint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-    }
-}
-
-@Composable
-private fun ConsoleTextPill(
-    label: String,
-    tint: Color = Color(0xFFD0D7DE),
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(7.dp))
-            .background(Color.White.copy(alpha = 0.08f))
-            .border(0.5.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(7.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 5.dp),
-    ) {
-        Text(label, color = tint, fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium)
     }
 }

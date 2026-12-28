@@ -1,5 +1,7 @@
 package com.sukisu.nova.ui.screen.filemanager
 
+import android.content.ClipboardManager
+import android.content.Context
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -11,10 +13,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
@@ -59,6 +63,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -81,6 +86,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -299,8 +305,10 @@ internal fun FileManagerDialogsHost(
     onOpenScriptAction: (FileEntry) -> Unit,
     onUpdateScriptPrefs: (ScriptEnvMode?, Boolean?, RcRunMode?, Boolean) -> Unit,
     onExecuteScript: (FileEntry, ScriptEnvMode, Boolean, RcRunMode) -> Unit,
-    onCopyEntry: (FileEntry) -> Unit,
-    onMoveEntry: (FileEntry) -> Unit,
+    onOpenCopyConfirm: (FileEntry) -> Unit,
+    onOpenMoveConfirm: (FileEntry) -> Unit,
+    onConfirmCopyMove: (List<FileEntry>, Boolean) -> Unit,
+    onOpenAs: (FileEntry) -> Unit,
     onOpenRename: (FileEntry) -> Unit,
     onConfirmRename: (FileEntry, String) -> Unit,
     onConfirmBatchRename: (List<FileEntry>, String, String, String, String, Boolean) -> Unit,
@@ -316,13 +324,16 @@ internal fun FileManagerDialogsHost(
     onSetSort: (SortMode, Boolean) -> Unit,
     onSearch: (String, String, Boolean) -> Unit,
     onJumpPath: (String) -> Unit,
+    onJumpFromAppDetail: (String) -> Unit,
     onAddBookmark: () -> Unit,
     onRemoveBookmark: (String) -> Unit,
     onToggleAppSystem: (Boolean) -> Unit,
     onExtractApp: (InstalledAppEntry) -> Unit,
     onInstallApk: (String) -> Unit,
+    onInspectApk: (FileEntry) -> Unit,
     onInspectArchiveBrowse: (String) -> Unit,
 ) {
+    val context = LocalContext.current
     val checkColors = CheckboxDefaults.colors(
         checkedColor = theme.accentColor,
         uncheckedColor = theme.onSurfaceVariant,
@@ -345,56 +356,184 @@ internal fun FileManagerDialogsHost(
             onExecute = onExecuteScript,
         )
 
+        is FileManagerDialog.InstalledAppDetail -> FmInstalledAppDetailDialog(
+            app = dlg.app,
+            theme = theme,
+            onDismiss = onDismiss,
+            onJumpToPath = onJumpFromAppDetail,
+            onExtractApk = onExtractApp,
+        )
+
+        is FileManagerDialog.JumpToPath -> {
+            var pathInput by remember(dlg.initialPath) { mutableStateOf(dlg.initialPath) }
+            FmAlertDialog(
+                theme = theme,
+                onDismissRequest = onDismiss,
+                title = { Text(stringResource(R.string.fm_jump_path_title)) },
+                text = { FmTextInput(pathInput, "/", theme) { pathInput = it } },
+                confirmButton = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        FmDialogTextButton(stringResource(R.string.cancel), theme.onSurfaceVariant, onClick = onDismiss)
+                        FmDialogTextButton(stringResource(android.R.string.ok), theme.accentColor, enabled = pathInput.isNotBlank()) {
+                            onJumpPath(pathInput.trim())
+                        }
+                    }
+                },
+                dismissButton = {
+                    FmDialogTextButton(stringResource(R.string.fm_paste), theme.accentColor) {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                        if (clip.isNotBlank()) pathInput = clip.trim()
+                    }
+                },
+            )
+        }
+
+        is FileManagerDialog.CopyMoveConfirm -> {
+            val titleRes = if (dlg.isMove) R.string.fm_confirm_move_title else R.string.fm_confirm_copy_title
+            val msgRes = if (dlg.isMove) R.string.fm_confirm_move_msg else R.string.fm_confirm_copy_msg
+            FmAlertDialog(
+                theme = theme,
+                onDismissRequest = onDismiss,
+                title = { Text(stringResource(titleRes)) },
+                text = {
+                    Text(
+                        text = stringResource(msgRes, dlg.entries.size, dlg.destDir),
+                        color = theme.onSurface,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.5.sp,
+                    )
+                },
+                confirmButton = {
+                    FmDialogTextButton(stringResource(android.R.string.ok), theme.accentColor) {
+                        onConfirmCopyMove(dlg.entries, dlg.isMove)
+                    }
+                },
+                dismissButton = {
+                    FmDialogTextButton(stringResource(R.string.cancel), theme.onSurfaceVariant, onClick = onDismiss)
+                },
+            )
+        }
+
         is FileManagerDialog.ItemMenu -> {
             val e = dlg.entry
             val inArchive = state.activePaneState.archive != null
+            val isArchive = !e.isDirectory && ArchiveEngine.isSupportedArchive(e.name)
             val isRunnable = !e.isDirectory && (
                 FileSystemEngine.isScriptFile(e.name) || e.permissions.contains('x')
                 )
             FmAlertDialog(
                 theme = theme,
                 onDismissRequest = onDismiss,
-                title = { Text(e.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                text = {
-                    Column(
-                        modifier = Modifier.verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        if (!inArchive) {
-                            DialogActionRow(Icons.Rounded.ContentCopy, stringResource(R.string.fm_copy_to_other), theme.accentColor) {
-                                onDismiss(); onCopyEntry(e)
+                title = {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(e.name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
+                        val meta = buildString {
+                            if (!e.isDirectory) append(FileSystemEngine.formatShortSize(e.size))
+                            if (e.permissions.isNotBlank() && !e.isArchiveEntry) {
+                                if (isNotEmpty()) append("  ·  ")
+                                append(e.permissions)
                             }
-                            DialogActionRow(Icons.Rounded.DriveFileMove, stringResource(R.string.fm_move_to_other), theme.onSurface) {
-                                onDismiss(); onMoveEntry(e)
-                            }
-                            DialogActionRow(Icons.Rounded.Edit, stringResource(R.string.fm_rename), theme.onSurface) { onOpenRename(e) }
-                            DialogActionRow(Icons.Rounded.Tune, stringResource(R.string.fm_permissions), theme.onSurface) { onOpenPermissions(listOf(e)) }
-                            if (!e.isDirectory) {
-                                if (isRunnable) {
-                                    DialogActionRow(Icons.Rounded.PlayArrow, stringResource(R.string.fm_script_execute), theme.rootColor) {
-                                        onOpenScriptAction(e)
-                                    }
-                                    DialogActionRow(Icons.Rounded.Terminal, stringResource(R.string.fm_run_script), theme.rootColor) {
-                                        onDismiss(); onRunInTerminal(e)
-                                    }
-                                }
-                                DialogActionRow(Icons.Rounded.Code, stringResource(R.string.fm_open_text), theme.onSurface) { onOpenText(e) }
-                                DialogActionRow(Icons.Rounded.Tag, stringResource(R.string.fm_open_hex), theme.onSurface) { onOpenHex(e) }
-                                if (ArchiveEngine.isSupportedArchive(e.name)) {
-                                    DialogActionRow(Icons.Rounded.Extension, stringResource(R.string.fm_open_archive), theme.onSurface) { onOpenArchive(e) }
-                                    DialogActionRow(Icons.Rounded.Restore, stringResource(R.string.fm_extract_here), theme.onSurface) { onExtractHere(e) }
-                                }
-                                DialogActionRow(Icons.Rounded.OpenInNew, stringResource(R.string.fm_open_system), theme.onSurface) { onOpenSystem(e) }
-                                DialogActionRow(Icons.Rounded.Share, stringResource(R.string.fm_share), theme.onSurface) { onShare(e) }
-                            }
-                            DialogActionRow(Icons.Rounded.Backup, stringResource(R.string.fm_compress), theme.onSurface) { onOpenCompress(listOf(e)) }
-                            DialogActionRow(Icons.Rounded.ContentCopy, stringResource(R.string.fm_copy_path), theme.onSurface) {
-                                onCopyPath(e.path); onDismiss()
-                            }
-                            DialogActionRow(Icons.Rounded.Info, stringResource(R.string.fm_properties), theme.onSurface) { onOpenProperties(e) }
                         }
+                        if (meta.isNotEmpty()) {
+                            Text(meta, fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = theme.onSurfaceVariant)
+                        }
+                    }
+                },
+                text = {
+                    if (inArchive) {
                         DialogActionRow(Icons.Rounded.DeleteOutline, stringResource(R.string.fm_delete), theme.errorColor) {
                             onOpenDelete(listOf(e))
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            GridActionPair(
+                                leftIcon = Icons.Rounded.ContentCopy,
+                                leftLabel = "${stringResource(R.string.fm_copy_to_other)} →",
+                                leftTint = theme.accentColor,
+                                onLeft = { onOpenCopyConfirm(e) },
+                                rightIcon = Icons.Rounded.DriveFileMove,
+                                rightLabel = "${stringResource(R.string.fm_move_to_other)} →",
+                                rightTint = theme.onSurface,
+                                onRight = { onOpenMoveConfirm(e) },
+                            )
+                            GridActionPair(
+                                leftIcon = Icons.Rounded.DeleteOutline,
+                                leftLabel = stringResource(R.string.fm_delete),
+                                leftTint = theme.errorColor,
+                                onLeft = { onOpenDelete(listOf(e)) },
+                                rightIcon = Icons.Rounded.Edit,
+                                rightLabel = stringResource(R.string.fm_rename),
+                                rightTint = theme.onSurface,
+                                onRight = { onOpenRename(e) },
+                            )
+                            GridActionPair(
+                                leftIcon = Icons.Rounded.Tune,
+                                leftLabel = stringResource(R.string.fm_permissions),
+                                leftTint = theme.onSurface,
+                                onLeft = { onOpenPermissions(listOf(e)) },
+                                rightIcon = Icons.Rounded.Backup,
+                                rightLabel = stringResource(R.string.fm_compress),
+                                rightTint = theme.onSurface,
+                                onRight = { onOpenCompress(listOf(e)) },
+                            )
+                            GridActionPair(
+                                leftIcon = Icons.Rounded.Info,
+                                leftLabel = stringResource(R.string.fm_properties),
+                                leftTint = theme.onSurface,
+                                onLeft = { onOpenProperties(e) },
+                                rightIcon = Icons.Rounded.Share,
+                                rightLabel = stringResource(R.string.fm_share),
+                                rightTint = theme.onSurface,
+                                onRight = { onShare(e) },
+                            )
+                            if (!e.isDirectory) {
+                                GridActionPair(
+                                    leftIcon = when {
+                                        isArchive -> Icons.Rounded.Restore
+                                        isRunnable -> Icons.Rounded.PlayArrow
+                                        else -> Icons.Rounded.Terminal
+                                    },
+                                    leftLabel = when {
+                                        isArchive -> stringResource(R.string.fm_extract_here)
+                                        isRunnable -> stringResource(R.string.fm_script_execute)
+                                        else -> stringResource(R.string.fm_open_in_terminal)
+                                    },
+                                    leftTint = if (isRunnable) theme.rootColor else theme.onSurface,
+                                    onLeft = {
+                                        when {
+                                            isArchive -> onExtractHere(e)
+                                            isRunnable -> onOpenScriptAction(e)
+                                            else -> { onDismiss(); onRunInTerminal(e) }
+                                        }
+                                    },
+                                    rightIcon = Icons.Rounded.ContentCopy,
+                                    rightLabel = stringResource(R.string.fm_copy_path),
+                                    rightTint = theme.onSurface,
+                                    onRight = { onCopyPath(e.path); onDismiss() },
+                                )
+                                GridActionPair(
+                                    leftIcon = Icons.Rounded.OpenInNew,
+                                    leftLabel = stringResource(R.string.fm_open_as),
+                                    leftTint = theme.accentColor,
+                                    onLeft = { onOpenAs(e) },
+                                    rightIcon = Icons.Rounded.Star,
+                                    rightLabel = stringResource(R.string.fm_add_bookmark),
+                                    rightTint = theme.onSurface,
+                                    onRight = { onAddBookmark(); onDismiss() },
+                                )
+                            } else {
+                                GridActionPair(
+                                    leftIcon = Icons.Rounded.ContentCopy,
+                                    leftLabel = stringResource(R.string.fm_copy_path),
+                                    leftTint = theme.onSurface,
+                                    onLeft = { onCopyPath(e.path); onDismiss() },
+                                    rightIcon = Icons.Rounded.Star,
+                                    rightLabel = stringResource(R.string.fm_add_bookmark),
+                                    rightTint = theme.onSurface,
+                                    onRight = { onAddBookmark(); onDismiss() },
+                                )
+                            }
                         }
                     }
                 },
@@ -406,32 +545,66 @@ internal fun FileManagerDialogsHost(
 
         is FileManagerDialog.OpenAs -> {
             val e = dlg.entry
+            var tab by remember { mutableIntStateOf(0) } // 0 = Built-in, 1 = System
             FmAlertDialog(
                 theme = theme,
                 onDismissRequest = onDismiss,
                 title = { Text(stringResource(R.string.fm_open_as)) },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        if (dlg.isKsuModuleZip) {
-                            DialogActionRow(Icons.Rounded.Extension, stringResource(R.string.fm_flash_module), theme.rootColor) {
-                                onFlashModule(e)
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            listOf(
+                                0 to R.string.fm_open_with_builtin,
+                                1 to R.string.fm_open_with_system,
+                            ).forEach { (idx, labelRes) ->
+                                val active = tab == idx
+                                Column(
+                                    modifier = Modifier.weight(1f).clickable { tab = idx },
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Text(
+                                        text = stringResource(labelRes),
+                                        color = if (active) theme.accentColor else theme.onSurfaceVariant,
+                                        fontSize = 13.sp,
+                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                        modifier = Modifier.padding(vertical = 6.dp),
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(2.dp)
+                                            .background(if (active) theme.accentColor else Color.Transparent),
+                                    )
+                                }
                             }
                         }
-                        if (!e.isDirectory) {
-                            DialogActionRow(Icons.Rounded.PlayArrow, stringResource(R.string.fm_script_execute), theme.rootColor) {
-                                onOpenScriptAction(e)
+                        if (tab == 0) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OpenWithTile(Icons.Rounded.Code, stringResource(R.string.fm_open_text), Color(0xFF42A5F5), theme, Modifier.weight(1f)) { onOpenText(e) }
+                                    OpenWithTile(Icons.Rounded.Tag, stringResource(R.string.fm_open_hex), Color(0xFFAB47BC), theme, Modifier.weight(1f)) { onOpenHex(e) }
+                                    OpenWithTile(Icons.Rounded.PlayArrow, stringResource(R.string.fm_script_execute), Color(0xFF3FB950), theme, Modifier.weight(1f)) { onOpenScriptAction(e) }
+                                }
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OpenWithTile(Icons.Rounded.Image, stringResource(R.string.fm_open_image), Color(0xFFEC407A), theme, Modifier.weight(1f)) { onOpenImage(e) }
+                                    OpenWithTile(Icons.Rounded.Extension, stringResource(R.string.fm_open_archive), Color(0xFFFF9800), theme, Modifier.weight(1f)) { onOpenArchive(e) }
+                                    OpenWithTile(Icons.Rounded.Android, stringResource(R.string.fm_apk_info), Color(0xFF66BB6A), theme, Modifier.weight(1f)) { onInspectApk(e) }
+                                }
+                                if (dlg.isKsuModuleZip) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        OpenWithTile(Icons.Rounded.Extension, stringResource(R.string.fm_flash_module), theme.rootColor, theme, Modifier.weight(1f)) { onFlashModule(e) }
+                                        Spacer(Modifier.weight(1f))
+                                        Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        } else {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OpenWithTile(Icons.Rounded.OpenInNew, stringResource(R.string.fm_open_system), theme.accentColor, theme, Modifier.weight(1f)) { onOpenSystem(e) }
+                                OpenWithTile(Icons.Rounded.Share, stringResource(R.string.fm_share), Color(0xFF26C6DA), theme, Modifier.weight(1f)) { onShare(e) }
+                                OpenWithTile(Icons.Rounded.ContentCopy, stringResource(R.string.fm_copy_path), Color(0xFF90A4AE), theme, Modifier.weight(1f)) { onCopyPath(e.path); onDismiss() }
                             }
                         }
-                        DialogActionRow(Icons.Rounded.Code, stringResource(R.string.fm_open_text), theme.accentColor) { onOpenText(e) }
-                        DialogActionRow(Icons.Rounded.Tag, stringResource(R.string.fm_open_hex), theme.onSurface) { onOpenHex(e) }
-                        if (ArchiveEngine.isSupportedArchive(e.name)) {
-                            DialogActionRow(Icons.Rounded.Extension, stringResource(R.string.fm_open_archive), theme.onSurface) { onOpenArchive(e) }
-                            DialogActionRow(Icons.Rounded.Restore, stringResource(R.string.fm_extract_here), theme.onSurface) { onExtractHere(e) }
-                        }
-                        DialogActionRow(Icons.Rounded.Image, stringResource(R.string.fm_open_image), theme.onSurface) { onOpenImage(e) }
-                        DialogActionRow(Icons.Rounded.OpenInNew, stringResource(R.string.fm_open_system), theme.onSurface) { onOpenSystem(e) }
-                        DialogActionRow(Icons.Rounded.Share, stringResource(R.string.fm_share), theme.onSurface) { onShare(e) }
-                        DialogActionRow(Icons.Rounded.Info, stringResource(R.string.fm_properties), theme.onSurface) { onOpenProperties(e) }
                     }
                 },
                 confirmButton = {
@@ -448,12 +621,19 @@ internal fun FileManagerDialogsHost(
                 title = { Text(stringResource(R.string.fm_rename)) },
                 text = { FmTextInput(name, stringResource(R.string.fm_item_name_hint), theme) { name = it } },
                 confirmButton = {
-                    FmDialogTextButton(stringResource(android.R.string.ok), theme.accentColor, enabled = name.isNotBlank()) {
-                        onConfirmRename(dlg.entry, name)
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        FmDialogTextButton(stringResource(R.string.cancel), theme.onSurfaceVariant, onClick = onDismiss)
+                        FmDialogTextButton(stringResource(android.R.string.ok), theme.accentColor, enabled = name.isNotBlank()) {
+                            onConfirmRename(dlg.entry, name)
+                        }
                     }
                 },
                 dismissButton = {
-                    FmDialogTextButton(stringResource(R.string.cancel), theme.accentColor, onClick = onDismiss)
+                    FmDialogTextButton(stringResource(R.string.fm_paste), theme.accentColor) {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                        if (clip.isNotBlank()) name = clip.trim()
+                    }
                 },
             )
         }
@@ -535,11 +715,30 @@ internal fun FileManagerDialogsHost(
         }
 
         is FileManagerDialog.DeleteConfirm -> {
+            val totalBytes = remember(dlg.entries) { dlg.entries.sumOf { if (it.isDirectory) 0L else it.size } }
             FmAlertDialog(
                 theme = theme,
                 onDismissRequest = onDismiss,
                 title = { Text(stringResource(R.string.fm_confirm_delete_title)) },
-                text = { Text(stringResource(R.string.fm_confirm_delete_msg, dlg.entries.size), color = theme.onSurface) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(stringResource(R.string.fm_confirm_delete_msg, dlg.entries.size), color = theme.onSurface)
+                        if (totalBytes > 0L) {
+                            Text(
+                                text = stringResource(R.string.fm_delete_total_size, FileSystemEngine.formatFileSize(totalBytes)),
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = theme.onSurfaceVariant,
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.fm_delete_warning_irreversible),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = theme.errorColor,
+                        )
+                    }
+                },
                 confirmButton = {
                     FmDialogTextButton(stringResource(R.string.fm_delete), theme.errorColor) {
                         onConfirmDelete(dlg.entries)
@@ -1232,6 +1431,100 @@ private fun SpecialBitChip(
             fontSize = 11.5.sp,
             fontWeight = FontWeight.SemiBold,
             color = if (active) theme.accentColor else theme.onSurface,
+        )
+    }
+}
+
+@Composable
+private fun GridActionPair(
+    leftIcon: ImageVector,
+    leftLabel: String,
+    leftTint: Color,
+    onLeft: () -> Unit,
+    rightIcon: ImageVector,
+    rightLabel: String,
+    rightTint: Color,
+    onRight: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClick = onLeft)
+                .padding(horizontal = 6.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Icon(leftIcon, contentDescription = null, tint = leftTint, modifier = Modifier.size(18.dp))
+            Text(
+                text = leftLabel,
+                color = leftTint,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClick = onRight)
+                .padding(horizontal = 6.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Icon(rightIcon, contentDescription = null, tint = rightTint, modifier = Modifier.size(18.dp))
+            Text(
+                text = rightLabel,
+                color = rightTint,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun OpenWithTile(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    theme: FileManagerTheme,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(tint.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+        }
+        Text(
+            text = label,
+            color = theme.onSurface,
+            fontSize = 10.5.sp,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            lineHeight = 13.sp,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

@@ -130,12 +130,42 @@ data class ApkInspectInfo(
 )
 
 @Immutable
+data class StorageSpaceInfo(
+    val path: String,
+    val totalBytes: Long,
+    val availableBytes: Long,
+) {
+    val usedBytes: Long get() = (totalBytes - availableBytes).coerceAtLeast(0L)
+    val usedFraction: Float
+        get() = if (totalBytes > 0L) (usedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
+}
+
+@Immutable
+data class TerminalPreferences(
+    val fontSizeSp: Float = 12f,
+    val boldFont: Boolean = false,
+    val keepBlackTheme: Boolean = true,
+    val doubleConfirmExit: Boolean = true,
+)
+
+@Immutable
 data class InstalledAppEntry(
     val appName: String,
     val packageName: String,
     val apkPath: String,
     val apkSize: Long,
     val isSystem: Boolean,
+    val versionName: String = "",
+    val versionCode: Long = 0L,
+    val splitSize: Long = 0L,
+    val targetSdk: Int = 0,
+    val minSdk: Int = 0,
+    val dataDir1: String = "",
+    val dataDir2: String = "",
+    val obbDir: String = "",
+    val firstInstallTime: Long = 0L,
+    val lastUpdateTime: Long = 0L,
+    val uid: Int = 0,
 )
 
 @Immutable
@@ -274,11 +304,16 @@ data class ScriptRunnerState(
     val asRoot: Boolean,
     val rcMode: RcRunMode = RcRunMode.AUTO,
     val resolvedModeLabel: String = "",
+    val isInteractiveShell: Boolean = false,
+    val isPty: Boolean = false,
+    val terminalRows: List<androidx.compose.ui.text.AnnotatedString> = emptyList(),
+    val snapshotVersion: Long = 0L,
     val lines: List<ScriptOutputLine> = emptyList(),
     val partialLine: String = "",
     val isRunning: Boolean = true,
     val exitCode: Int? = null,
     val wasStopped: Boolean = false,
+    val showPreferences: Boolean = false,
     val startedAtMs: Long = System.currentTimeMillis(),
     val finishedAtMs: Long? = null,
 )
@@ -289,6 +324,12 @@ sealed interface FileManagerDialog {
     data class BatchRename(val entries: List<FileEntry>) : FileManagerDialog
     data class NewItem(val kind: NewItemKind) : FileManagerDialog
     data class DeleteConfirm(val entries: List<FileEntry>) : FileManagerDialog
+    data class CopyMoveConfirm(
+        val entries: List<FileEntry>,
+        val destDir: String,
+        val isMove: Boolean,
+    ) : FileManagerDialog
+    data class JumpToPath(val initialPath: String) : FileManagerDialog
     data class Permissions(val entries: List<FileEntry>, val selinuxContext: String = "") : FileManagerDialog
     data class Properties(val info: FilePropertiesInfo) : FileManagerDialog
     data class Compress(val entries: List<FileEntry>, val defaultName: String) : FileManagerDialog
@@ -303,6 +344,7 @@ sealed interface FileManagerDialog {
         val isLoading: Boolean = true,
         val includeSystem: Boolean = false,
     ) : FileManagerDialog
+    data class InstalledAppDetail(val app: InstalledAppEntry) : FileManagerDialog
     data class ApkInspector(
         val info: ApkInspectInfo?,
         val isLoading: Boolean = true,
@@ -315,7 +357,7 @@ sealed interface FileManagerDialog {
         val envMode: ScriptEnvMode,
         val executeAsRoot: Boolean,
         val rcMode: RcRunMode = RcRunMode.AUTO,
-        val showPreferences: Boolean = true,
+        val showPreferences: Boolean = false,
     ) : FileManagerDialog
     data object SortOptions : FileManagerDialog
 }
@@ -336,6 +378,17 @@ data class FileManagerUiState(
     val diffViewer: DiffViewerState? = null,
     val imageViewer: ImageViewerState? = null,
     val scriptRunner: ScriptRunnerState? = null,
+    val showDrawer: Boolean = false,
+    val showInstalledApps: Boolean = false,
+    val installedApps: List<InstalledAppEntry> = emptyList(),
+    val installedAppsLoading: Boolean = false,
+    val rootStorage: StorageSpaceInfo? = null,
+    val internalStorage: StorageSpaceInfo? = null,
+    val activeDiskInfo: StorageSpaceInfo? = null,
+    val highlightedPaths: Set<String> = emptySet(),
+    val inlineFilterVisible: Boolean = false,
+    val terminalPrefs: TerminalPreferences = TerminalPreferences(),
+    val expansionPackLabel: String? = null,
     val toastMessage: String? = null,
 ) {
     val activePaneState: PaneState get() = if (activePane == PaneSide.LEFT) leftPane else rightPane

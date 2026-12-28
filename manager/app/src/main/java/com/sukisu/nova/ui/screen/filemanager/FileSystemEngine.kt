@@ -108,6 +108,38 @@ internal object FileSystemEngine {
         return String.format(Locale.ROOT, "%.2f GB", gb)
     }
 
+    fun formatShortSize(bytes: Long): String {
+        if (bytes < 0L) return "—"
+        if (bytes < 1024L) return "${bytes}B"
+        val kb = bytes / 1024.0
+        if (kb < 1024.0) return String.format(Locale.ROOT, "%.2fK", kb)
+        val mb = kb / 1024.0
+        if (mb < 1024.0) return String.format(Locale.ROOT, "%.2fM", mb)
+        val gb = mb / 1024.0
+        return String.format(Locale.ROOT, "%.2fG", gb)
+    }
+
+    fun formatShortTimestamp(millis: Long): String {
+        if (millis <= 0L) return "—"
+        val sdf = SimpleDateFormat("yy-MM-dd HH:mm", Locale.ROOT)
+        return sdf.format(Date(millis))
+    }
+
+    fun getStorageSpace(path: String): StorageSpaceInfo? = runCatching {
+        var target = normalizePath(path)
+        var probe = File(target)
+        while (!probe.exists() && target != "/") {
+            target = parentOf(target)
+            probe = File(target)
+        }
+        val stat = android.os.StatFs(probe.absolutePath)
+        StorageSpaceInfo(
+            path = path,
+            totalBytes = stat.totalBytes,
+            availableBytes = stat.availableBytes,
+        )
+    }.getOrNull()
+
     fun formatTimestamp(millis: Long): String {
         if (millis <= 0L) return "—"
         val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT)

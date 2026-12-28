@@ -1,25 +1,40 @@
 package com.sukisu.nova.ui.screen.filemanager
 
+import android.os.ParcelFileDescriptor
+import com.sukisu.nova.Natives
 import com.sukisu.nova.ksuApp
 import com.sukisu.nova.ui.util.getKsuDaemonPath
 import com.sukisu.nova.ui.util.getRootShell
 import com.sukisu.nova.ui.util.rootAvailable
 import com.sukisu.nova.ui.util.shellQuote
-import java.io.BufferedWriter
 import java.io.File
-import java.io.OutputStreamWriter
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.OutputStream
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 internal object ScriptExecutionEngine {
 
     const val PID_MARKER = "__WAGURI_PID__:"
 
-    data class LaunchedScript(
-        val process: Process,
-        val writer: BufferedWriter,
+    class TerminalSessionHandle(
+        val inputStream: InputStream,
+        val outputStream: OutputStream,
+        val isPty: Boolean,
         val resolvedModeLabel: String,
         val tempFilesToClean: List<String> = emptyList(),
-    )
+        private val resizeFn: (rows: Int, cols: Int) -> Unit,
+        private val waitForFn: () -> Int,
+        private val killFn: () -> Unit,
+        private val closeFn: () -> Unit,
+    ) {
+        fun resize(rows: Int, cols: Int) = resizeFn(rows, cols)
+        fun waitFor(): Int = waitForFn()
+        fun kill() = killFn()
+        fun close() = closeFn()
+    }
 
     private val ANSI_CSI_REGEX = Regex("\\u001B\\[[0-9;?]*[ -/]*[@-~]")
     private val ANSI_OSC_REGEX = Regex("\\u001B\\][^\\u0007]*(\\u0007|\\u001B\\\\)")
@@ -37,9 +52,29 @@ internal object ScriptExecutionEngine {
         "file", "onrestart", "animation",
     )
 
+    private val SYSTEM_PATH =
+        "/product/bin:/apex/com.android.runtime/bin:/apex/com.android.art/bin:/system_ext/bin:/system/bin:/system/xbin:/odm/bin:/vendor/bin:/vendor/xbin"
+
     fun stripAnsi(text: String): String {
         if (text.indexOf('\u001B') < 0) return text
         return text.replace(ANSI_OSC_REGEX, "").replace(ANSI_CSI_REGEX, "")
+    }
+
+    fun detectExpansionPack(): String? {
+        val candidates = listOf(
+            "/data/adb/ksu/bin/busybox" to "KSU BusyBox",
+            "/data/adb/ap/bin/busybox" to "APatch BusyBox",
+            "/data/adb/magisk/busybox" to "Magisk BusyBox",
+            "/data/data/com.termux/files/usr/bin/bash" to "Termux Bash",
+            "/data/local/tmp/bin/busybox" to "Local BusyBox",
+            "/system/xbin/busybox" to "System BusyBox",
+        )
+        for ((path, label) in candidates) {
+            if (runCatching { File(path).exists() }.getOrDefault(false)) {
+                return label
+            }
+        }
+        return null
     }
 
     fun isElfHeader(bytes: ByteArray): Boolean {
@@ -110,19 +145,14 @@ internal object ScriptExecutionEngine {
                 continue
             }
 
-            if (inServiceBlock && keyword in INIT_SERVICE_OPTIONS) {
-                continue
-            }
-            if (inServiceBlock && (rawLine.startsWith(" ") || rawLine.startsWith("\t"))) {
-                continue
-            }
+            if (inServiceBlock && keyword in INIT_SERVICE_OPTIONS) continue
+            if (inServiceBlock && (rawLine.startsWith(" ") || rawLine.startsWith("\t"))) continue
             inServiceBlock = false
 
             when (keyword) {
                 "write" -> if (tokens.size >= 3) {
                     val path = tokens[1]
-                    val value = trimmed.substringAfter(tokens[1]).trim()
-                        .removeSurrounding("\"")
+                    val value = trimmed.substringAfter(tokens[1]).trim().removeSurrounding("\"")
                     sb.append("printf '%b' ").append(value.shellQuote())
                         .append(" > ").append(path.shellQuote()).append('\n')
                 }
@@ -218,9 +248,7 @@ internal object ScriptExecutionEngine {
                     sb.append("printf '[init.rc] (skipped directive) %s\\n' ").append(trimmed.shellQuote()).append('\n')
                 }
 
-                else -> {
-                    sb.append(trimmed).append('\n')
-                }
+                else -> sb.append(trimmed).append('\n')
             }
         }
         return sb.toString()
@@ -269,16 +297,245 @@ internal object ScriptExecutionEngine {
         return tokens
     }
 
-    private fun buildRootCandidates(): List<List<String>> {
-        val candidates = mutableListOf<List<String>>()
+    private fun buildEnvArray(envMode: ScriptEnvMode, asRoot: Boolean): Array<String> {
+        val env = linkedMapOf<String, String>()
+        env.putAll(System.getenv())
+        env["TERM"] = "xterm-256color"
+        env["COLORTERM"] = "truecolor"
+        env["LANG"] = "en_US.UTF-8"
+        val appFiles = ksuApp.filesDir.absolutePath
+        if (!asRoot) env["HOME"] = appFiles else env["HOME"] = "/data/local/tmp"
+        val nativeLibDir = runCatching { ksuApp.applicationInfo.nativeLibraryDir }.getOrDefault("")
+        env["PATH"] = when (envMode) {
+            ScriptEnvMode.SYSTEM -> SYSTEM_PATH
+            ScriptEnvMode.EXTENSION_PACK -> buildString {
+                append("/data/adb/ksu/bin:/data/adb/ap/bin:/data/adb/magisk")
+                if (nativeLibDir.isNotBlank()) append(':').append(nativeLibDir)
+                append(":/data/data/com.termux/files/usr/bin:/data/local/tmp/bin:")
+                append(SYSTEM_PATH)
+            }
+        }
+        val tmpDir = if (asRoot && File("/data/local/tmp").isDirectory) {
+            "/data/local/tmp"
+        } else {
+            ksuApp.cacheDir.absolutePath
+        }
+        env["TMPDIR"] = tmpDir
+        if (envMode == ScriptEnvMode.EXTENSION_PACK) {
+            env["KSU"] = "true"
+        }
+        return env.entries.map { "${it.key}=${it.value}" }.toTypedArray()
+    }
+
+    private fun buildRootCandidates(): List<Pair<String, List<String>>> {
+        val candidates = mutableListOf<Pair<String, List<String>>>()
         val ksudPath = runCatching { getKsuDaemonPath() }.getOrDefault("")
         if (ksudPath.isNotBlank() && File(ksudPath).canExecute()) {
-            candidates += listOf(ksudPath, "debug", "su", "-g")
-            candidates += listOf(ksudPath, "debug", "su")
+            candidates += ksudPath to listOf("debug", "su", "-g")
+            candidates += ksudPath to listOf("debug", "su")
         }
-        candidates += listOf("su", "-mm")
-        candidates += listOf("su")
+        candidates += "su" to listOf("-mm")
+        candidates += "su" to emptyList()
         return candidates
+    }
+
+    private fun buildLauncherBody(
+        scriptPath: String,
+        workingDir: String,
+        envMode: ScriptEnvMode,
+        asRoot: Boolean,
+        isElf: Boolean,
+        runAsInitRc: Boolean,
+        translatedRcFile: File?,
+        tmpBinPath: String?,
+        includeClearSequence: Boolean,
+    ): String = buildString {
+        val nativeLibDir = runCatching { ksuApp.applicationInfo.nativeLibraryDir }.getOrDefault("")
+        append("#!/system/bin/sh\n")
+        append("export TERM=xterm-256color\n")
+        append("export COLORTERM=truecolor\n")
+        when (envMode) {
+            ScriptEnvMode.SYSTEM -> {
+                append("export PATH=\"").append(SYSTEM_PATH).append("\"\n")
+            }
+            ScriptEnvMode.EXTENSION_PACK -> {
+                val extPath = buildString {
+                    append("/data/adb/ksu/bin:/data/adb/ap/bin:/data/adb/magisk")
+                    if (nativeLibDir.isNotBlank()) append(':').append(nativeLibDir)
+                    append(":/data/data/com.termux/files/usr/bin:/data/local/tmp/bin:")
+                    append(SYSTEM_PATH)
+                }
+                append("export PATH=\"").append(extPath).append("\"\n")
+                append("export KSU=true\n")
+                append("BUSYBOX=\"\"\n")
+                append("for __bb in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox /data/local/tmp/bin/busybox /system/xbin/busybox; do\n")
+                append("  if [ -x \"${'$'}__bb\" ]; then BUSYBOX=\"${'$'}__bb\"; break; fi\n")
+                append("done\n")
+                append("if [ -n \"${'$'}BUSYBOX\" ]; then\n")
+                append("  export BUSYBOX\n")
+                append("  export ASH_STANDALONE=1\n")
+                append("fi\n")
+            }
+        }
+        append("TMPDIR=\"/data/local/tmp\"\n")
+        append("[ -d \"${'$'}TMPDIR\" ] && [ -w \"${'$'}TMPDIR\" ] || TMPDIR=")
+            .append(ksuApp.cacheDir.absolutePath.shellQuote()).append('\n')
+        append("export TMPDIR\n")
+        append("cd ").append(workingDir.shellQuote()).append(" 2>/dev/null || cd /\n")
+        if (includeClearSequence) {
+            append("printf '\\033[2J\\033[H'\n")
+        }
+        when {
+            isElf && tmpBinPath != null -> {
+                append("cp -f ").append(scriptPath.shellQuote()).append(' ').append(tmpBinPath.shellQuote())
+                    .append(" && chmod 755 ").append(tmpBinPath.shellQuote())
+                    .append(" && exec ").append(tmpBinPath.shellQuote()).append('\n')
+            }
+            isElf -> {
+                append("chmod +x ").append(scriptPath.shellQuote()).append(" 2>/dev/null; exec ")
+                    .append(scriptPath.shellQuote()).append('\n')
+            }
+            runAsInitRc && translatedRcFile != null -> {
+                if (envMode == ScriptEnvMode.EXTENSION_PACK) {
+                    append("if [ -n \"${'$'}BUSYBOX\" ]; then exec \"${'$'}BUSYBOX\" sh ")
+                        .append(translatedRcFile.absolutePath.shellQuote())
+                        .append("; else exec /system/bin/sh ")
+                        .append(translatedRcFile.absolutePath.shellQuote()).append("; fi\n")
+                } else {
+                    append("exec /system/bin/sh ").append(translatedRcFile.absolutePath.shellQuote()).append('\n')
+                }
+            }
+            else -> {
+                if (envMode == ScriptEnvMode.EXTENSION_PACK) {
+                    append("if [ -n \"${'$'}BUSYBOX\" ]; then exec \"${'$'}BUSYBOX\" sh ")
+                        .append(scriptPath.shellQuote())
+                        .append("; else exec /system/bin/sh ")
+                        .append(scriptPath.shellQuote()).append("; fi\n")
+                } else {
+                    append("exec /system/bin/sh ").append(scriptPath.shellQuote()).append('\n')
+                }
+            }
+        }
+    }
+
+    private fun trySpawnPty(
+        cmd: String,
+        cwd: String,
+        args: Array<String>,
+        envVars: Array<String>,
+        rows: Int,
+        cols: Int,
+        resolvedModeLabel: String,
+        tempFiles: List<String>,
+    ): TerminalSessionHandle? {
+        val pidOut = IntArray(1)
+        val ptmFd = runCatching {
+            Natives.createPtySubprocess(cmd, cwd, args, envVars, rows, cols, pidOut)
+        }.getOrDefault(-1)
+        val pid = pidOut[0]
+        if (ptmFd < 0 || pid <= 0) return null
+
+        val pfd = ParcelFileDescriptor.adoptFd(ptmFd)
+        val fdObj = pfd.fileDescriptor
+        val inputStream = FileInputStream(fdObj)
+        val outputStream = FileOutputStream(fdObj)
+        val closed = AtomicBoolean(false)
+
+        return TerminalSessionHandle(
+            inputStream = inputStream,
+            outputStream = outputStream,
+            isPty = true,
+            resolvedModeLabel = resolvedModeLabel,
+            tempFilesToClean = tempFiles,
+            resizeFn = { r, c ->
+                if (!closed.get()) {
+                    runCatching { Natives.setPtyWindowSize(ptmFd, r, c) }
+                }
+            },
+            waitForFn = {
+                runCatching { Natives.waitForPtyProcess(pid) }.getOrDefault(-1)
+            },
+            killFn = {
+                runCatching {
+                    // SIGTERM then SIGKILL to process group
+                    Natives.killPtyProcess(pid, 15)
+                    Thread.sleep(80)
+                    Natives.killPtyProcess(pid, 9)
+                }
+            },
+            closeFn = {
+                if (closed.compareAndSet(false, true)) {
+                    runCatching { inputStream.close() }
+                    runCatching { outputStream.close() }
+                    runCatching { pfd.close() }
+                }
+            },
+        )
+    }
+
+    private fun spawnFallbackProcess(
+        candidates: List<Pair<String, List<String>>>,
+        workingDir: String,
+        envMode: ScriptEnvMode,
+        asRoot: Boolean,
+        bootstrapCmd: String,
+        resolvedModeLabel: String,
+        tempFiles: List<String>,
+    ): TerminalSessionHandle {
+        var process: Process? = null
+        var lastError: Throwable? = null
+        for ((cmd, args) in candidates) {
+            val attempt = runCatching {
+                val pb = ProcessBuilder(listOf(cmd) + args)
+                pb.redirectErrorStream(true)
+                val appFiles = ksuApp.filesDir
+                if (!asRoot && File(workingDir).isDirectory) {
+                    pb.directory(File(workingDir))
+                } else if (!asRoot && appFiles.isDirectory) {
+                    pb.directory(appFiles)
+                }
+                val env = pb.environment()
+                env["TERM"] = "xterm-256color"
+                env["COLORTERM"] = "truecolor"
+                if (envMode == ScriptEnvMode.SYSTEM) env["PATH"] = SYSTEM_PATH
+                pb.start()
+            }
+            if (attempt.isSuccess) {
+                process = attempt.getOrThrow()
+                break
+            } else {
+                lastError = attempt.exceptionOrNull()
+            }
+        }
+        val proc = process ?: throw (lastError ?: IllegalStateException("Failed to start shell process"))
+        if (bootstrapCmd.isNotEmpty()) {
+            runCatching {
+                proc.outputStream.write(bootstrapCmd.toByteArray(Charsets.UTF_8))
+                proc.outputStream.flush()
+            }
+        }
+        val closed = AtomicBoolean(false)
+        return TerminalSessionHandle(
+            inputStream = proc.inputStream,
+            outputStream = proc.outputStream,
+            isPty = false,
+            resolvedModeLabel = resolvedModeLabel,
+            tempFilesToClean = tempFiles,
+            resizeFn = { _, _ -> },
+            waitForFn = { runCatching { proc.waitFor() }.getOrDefault(-1) },
+            killFn = {
+                runCatching { proc.destroy() }
+                runCatching { proc.destroyForcibly() }
+            },
+            closeFn = {
+                if (closed.compareAndSet(false, true)) {
+                    runCatching { proc.inputStream.close() }
+                    runCatching { proc.outputStream.close() }
+                    runCatching { proc.errorStream.close() }
+                    runCatching { proc.destroy() }
+                }
+            },
+        )
     }
 
     fun launchScript(
@@ -287,7 +544,9 @@ internal object ScriptExecutionEngine {
         envMode: ScriptEnvMode,
         asRoot: Boolean,
         rcMode: RcRunMode,
-    ): Result<LaunchedScript> = runCatching {
+        rows: Int = 32,
+        cols: Int = 56,
+    ): Result<TerminalSessionHandle> = runCatching {
         if (asRoot && !rootAvailable()) {
             error("Root privileges unavailable on this device")
         }
@@ -301,7 +560,7 @@ internal object ScriptExecutionEngine {
             )
 
         val tempFiles = mutableListOf<String>()
-        var translatedRcTempFile: File? = null
+        var translatedRcFile: File? = null
         val modeLabel = when {
             isElf -> "ELF"
             runAsInitRc -> "INIT.RC"
@@ -314,43 +573,10 @@ internal object ScriptExecutionEngine {
             val tmp = File.createTempFile("wagurisu_rc_", ".sh", ksuApp.cacheDir)
             tmp.writeText(translated, Charsets.UTF_8)
             tmp.setReadable(true, false)
-            translatedRcTempFile = tmp
+            translatedRcFile = tmp
             tempFiles += tmp.absolutePath
         }
 
-        val shellCandidates = if (asRoot) {
-            buildRootCandidates()
-        } else {
-            listOf(listOf("/system/bin/sh"), listOf("sh"))
-        }
-
-        var process: Process? = null
-        var lastError: Throwable? = null
-        for (cmd in shellCandidates) {
-            val attempt = runCatching {
-                val pb = ProcessBuilder(cmd)
-                pb.redirectErrorStream(false)
-                val appFiles = ksuApp.filesDir
-                if (!asRoot && appFiles.isDirectory) {
-                    pb.directory(appFiles)
-                }
-                val env = pb.environment()
-                env["TERM"] = "xterm-256color"
-                if (!asRoot && appFiles.isDirectory) {
-                    env["HOME"] = appFiles.absolutePath
-                }
-                pb.start()
-            }
-            if (attempt.isSuccess) {
-                process = attempt.getOrThrow()
-                break
-            } else {
-                lastError = attempt.exceptionOrNull()
-            }
-        }
-        val proc = process ?: throw (lastError ?: IllegalStateException("Failed to start shell process"))
-
-        val nativeLibDir = runCatching { ksuApp.applicationInfo.nativeLibraryDir }.getOrDefault("")
         val isNoExecStorage = scriptPath.startsWith("/sdcard") || scriptPath.startsWith("/storage")
         val tmpBinPath = if (isElf && isNoExecStorage) {
             val baseDir = if (asRoot) "/data/local/tmp" else ksuApp.filesDir.absolutePath
@@ -361,110 +587,145 @@ internal object ScriptExecutionEngine {
             null
         }
 
-        val bootstrap = buildString {
-            append("echo \"").append(PID_MARKER).append("${'$'}${'$'}\"\n")
-            when (envMode) {
-                ScriptEnvMode.SYSTEM -> {
-                    append("PATH=\"/product/bin:/apex/com.android.runtime/bin:/apex/com.android.art/bin:/system_ext/bin:/system/bin:/system/xbin:/odm/bin:/vendor/bin:/vendor/xbin\"\n")
-                    append("export PATH\n")
-                    append("SHELL_BIN=\"/system/bin/sh\"\n")
-                    append("TMPDIR=\"/data/local/tmp\"\n")
-                    append("[ -d \"${'$'}TMPDIR\" ] && [ -w \"${'$'}TMPDIR\" ] || TMPDIR=\"")
-                        .append(ksuApp.cacheDir.absolutePath).append("\"\n")
-                    append("export TMPDIR\n")
-                }
+        val launcherFile = File.createTempFile("wagurisu_run_", ".sh", ksuApp.cacheDir)
+        launcherFile.writeText(
+            buildLauncherBody(
+                scriptPath = scriptPath,
+                workingDir = workingDir,
+                envMode = envMode,
+                asRoot = asRoot,
+                isElf = isElf,
+                runAsInitRc = runAsInitRc,
+                translatedRcFile = translatedRcFile,
+                tmpBinPath = tmpBinPath,
+                includeClearSequence = true,
+            ),
+            Charsets.UTF_8,
+        )
+        launcherFile.setReadable(true, false)
+        launcherFile.setExecutable(true, false)
+        tempFiles += launcherFile.absolutePath
 
-                ScriptEnvMode.EXTENSION_PACK -> {
-                    val extPath = buildString {
-                        append("/data/adb/ksu/bin:/data/adb/ap/bin:/data/adb/magisk")
-                        if (nativeLibDir.isNotBlank()) append(':').append(nativeLibDir)
-                        append(":/data/local/tmp/bin:/system/xbin:${'$'}PATH")
+        val envVars = buildEnvArray(envMode, asRoot)
+        val execLine = "exec /system/bin/sh ${launcherFile.absolutePath.shellQuote()}\n"
+
+        if (!asRoot) {
+            trySpawnPty(
+                cmd = "/system/bin/sh",
+                cwd = workingDir,
+                args = arrayOf(launcherFile.absolutePath),
+                envVars = envVars,
+                rows = rows,
+                cols = cols,
+                resolvedModeLabel = modeLabel,
+                tempFiles = tempFiles,
+            )?.let { return@runCatching it }
+        } else {
+            for ((cmd, args) in buildRootCandidates()) {
+                val handle = trySpawnPty(
+                    cmd = cmd,
+                    cwd = workingDir,
+                    args = args.toTypedArray(),
+                    envVars = envVars,
+                    rows = rows,
+                    cols = cols,
+                    resolvedModeLabel = modeLabel,
+                    tempFiles = tempFiles,
+                )
+                if (handle != null) {
+                    runCatching {
+                        handle.outputStream.write(execLine.toByteArray(Charsets.UTF_8))
+                        handle.outputStream.flush()
                     }
-                    append("PATH=\"").append(extPath).append("\"\n")
-                    append("export PATH\n")
-                    append("BUSYBOX=\"\"\n")
-                    append("for __bb in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox /data/local/tmp/bin/busybox /system/xbin/busybox; do\n")
-                    append("  if [ -x \"${'$'}__bb\" ]; then BUSYBOX=\"${'$'}__bb\"; break; fi\n")
-                    append("done\n")
-                    append("if [ -n \"${'$'}BUSYBOX\" ]; then\n")
-                    append("  export BUSYBOX\n")
-                    append("  export ASH_STANDALONE=1\n")
-                    append("  SHELL_BIN=\"${'$'}BUSYBOX sh\"\n")
-                    append("else\n")
-                    append("  SHELL_BIN=\"/system/bin/sh\"\n")
-                    append("fi\n")
-                    append("export KSU=true\n")
-                    append("TMPDIR=\"/data/local/tmp\"\n")
-                    append("[ -d \"${'$'}TMPDIR\" ] && [ -w \"${'$'}TMPDIR\" ] || TMPDIR=\"")
-                        .append(ksuApp.cacheDir.absolutePath).append("\"\n")
-                    append("export TMPDIR\n")
-                }
-            }
-            append("cd ").append(workingDir.shellQuote()).append(" 2>/dev/null || cd /\n")
-
-            when {
-                isElf && tmpBinPath != null -> {
-                    append("cp -f ").append(scriptPath.shellQuote()).append(' ').append(tmpBinPath.shellQuote())
-                        .append(" && chmod 755 ").append(tmpBinPath.shellQuote())
-                        .append(" && exec ").append(tmpBinPath.shellQuote()).append('\n')
-                }
-
-                isElf -> {
-                    append("chmod +x ").append(scriptPath.shellQuote()).append(" 2>/dev/null; exec ")
-                        .append(scriptPath.shellQuote()).append('\n')
-                }
-
-                runAsInitRc && translatedRcTempFile != null -> {
-                    if (envMode == ScriptEnvMode.EXTENSION_PACK) {
-                        append("if [ -n \"${'$'}BUSYBOX\" ]; then exec \"${'$'}BUSYBOX\" sh ")
-                            .append(translatedRcTempFile.absolutePath.shellQuote())
-                            .append("; else exec /system/bin/sh ")
-                            .append(translatedRcTempFile.absolutePath.shellQuote())
-                            .append("; fi\n")
-                    } else {
-                        append("exec /system/bin/sh ").append(translatedRcTempFile.absolutePath.shellQuote()).append('\n')
-                    }
-                }
-
-                else -> {
-                    if (envMode == ScriptEnvMode.EXTENSION_PACK) {
-                        append("if [ -n \"${'$'}BUSYBOX\" ]; then exec \"${'$'}BUSYBOX\" sh ")
-                            .append(scriptPath.shellQuote())
-                            .append("; else exec /system/bin/sh ")
-                            .append(scriptPath.shellQuote())
-                            .append("; fi\n")
-                    } else {
-                        append("exec /system/bin/sh ").append(scriptPath.shellQuote()).append('\n')
-                    }
+                    return@runCatching handle
                 }
             }
         }
 
-        val writer = BufferedWriter(OutputStreamWriter(proc.outputStream, Charsets.UTF_8))
-        writer.write(bootstrap)
-        writer.flush()
-
-        LaunchedScript(
-            process = proc,
-            writer = writer,
+        // Fallback to standard ProcessBuilder pipe when PTY is unavailable.
+        val fallbackCandidates = if (asRoot) {
+            buildRootCandidates()
+        } else {
+            listOf("/system/bin/sh" to emptyList(), "sh" to emptyList())
+        }
+        spawnFallbackProcess(
+            candidates = fallbackCandidates,
+            workingDir = workingDir,
+            envMode = envMode,
+            asRoot = asRoot,
+            bootstrapCmd = execLine,
             resolvedModeLabel = modeLabel,
-            tempFilesToClean = tempFiles,
+            tempFiles = tempFiles,
         )
     }
 
-    fun killScriptProcess(process: Process?, shellPid: Long, asRoot: Boolean) {
-        if (shellPid > 0L) {
-            val killCmd = "kill -TERM -$shellPid $shellPid 2>/dev/null; sleep 0.1; kill -KILL -$shellPid $shellPid 2>/dev/null"
-            runCatching {
-                if (asRoot) {
-                    getRootShell(globalMnt = true).newJob().add(killCmd).exec()
-                } else {
-                    Runtime.getRuntime().exec(arrayOf("/system/bin/sh", "-c", killCmd)).waitFor()
+    fun launchInteractiveShell(
+        workingDir: String,
+        asRoot: Boolean,
+        envMode: ScriptEnvMode,
+        rows: Int = 32,
+        cols: Int = 56,
+    ): Result<TerminalSessionHandle> = runCatching {
+        if (asRoot && !rootAvailable()) {
+            error("Root privileges unavailable on this device")
+        }
+        val envVars = buildEnvArray(envMode, asRoot)
+        val safeDir = workingDir.ifBlank { if (asRoot) "/" else "/sdcard" }
+        val initCmd = buildString {
+            append("cd ").append(safeDir.shellQuote()).append(" 2>/dev/null; ")
+            if (envMode == ScriptEnvMode.EXTENSION_PACK) {
+                append("export KSU=true; ")
+            }
+            append("printf '\\033[2J\\033[H'\n")
+        }
+
+        if (!asRoot) {
+            trySpawnPty(
+                cmd = "/system/bin/sh",
+                cwd = safeDir,
+                args = arrayOf("-i"),
+                envVars = envVars,
+                rows = rows,
+                cols = cols,
+                resolvedModeLabel = "TERM",
+                tempFiles = emptyList(),
+            )?.let { return@runCatching it }
+        } else {
+            for ((cmd, args) in buildRootCandidates()) {
+                val handle = trySpawnPty(
+                    cmd = cmd,
+                    cwd = safeDir,
+                    args = args.toTypedArray(),
+                    envVars = envVars,
+                    rows = rows,
+                    cols = cols,
+                    resolvedModeLabel = "ROOT",
+                    tempFiles = emptyList(),
+                )
+                if (handle != null) {
+                    runCatching {
+                        handle.outputStream.write(initCmd.toByteArray(Charsets.UTF_8))
+                        handle.outputStream.flush()
+                    }
+                    return@runCatching handle
                 }
             }
         }
-        runCatching { process?.destroy() }
-        runCatching { process?.destroyForcibly() }
+
+        val fallbackCandidates = if (asRoot) {
+            buildRootCandidates()
+        } else {
+            listOf("/system/bin/sh" to emptyList(), "sh" to emptyList())
+        }
+        spawnFallbackProcess(
+            candidates = fallbackCandidates,
+            workingDir = safeDir,
+            envMode = envMode,
+            asRoot = asRoot,
+            bootstrapCmd = initCmd,
+            resolvedModeLabel = if (asRoot) "ROOT" else "TERM",
+            tempFiles = emptyList(),
+        )
     }
 
     fun cleanupTempFiles(paths: List<String>, asRoot: Boolean) {
