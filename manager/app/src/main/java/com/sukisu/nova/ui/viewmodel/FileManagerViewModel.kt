@@ -24,6 +24,8 @@ import com.sukisu.nova.ui.screen.filemanager.FilePropertiesInfo
 import com.sukisu.nova.ui.screen.filemanager.FileSystemEngine
 import com.sukisu.nova.ui.screen.filemanager.HexViewerState
 import com.sukisu.nova.ui.screen.filemanager.ImageViewerState
+import androidx.compose.ui.graphics.Color
+import com.sukisu.nova.ui.screen.filemanager.InstalledAppEntry
 import com.sukisu.nova.ui.screen.filemanager.NewItemKind
 import com.sukisu.nova.ui.screen.filemanager.PaneSide
 import com.sukisu.nova.ui.screen.filemanager.PaneState
@@ -34,25 +36,26 @@ import com.sukisu.nova.ui.screen.filemanager.ScriptOutputKind
 import com.sukisu.nova.ui.screen.filemanager.ScriptOutputLine
 import com.sukisu.nova.ui.screen.filemanager.ScriptRunnerState
 import com.sukisu.nova.ui.screen.filemanager.SortMode
+import com.sukisu.nova.ui.screen.filemanager.StorageSpaceInfo
+import com.sukisu.nova.ui.screen.filemanager.TerminalPreferences
 import com.sukisu.nova.ui.screen.filemanager.TextDiffEngine
 import com.sukisu.nova.ui.screen.filemanager.TextEditorState
+import com.sukisu.nova.ui.screen.filemanager.Vt100TerminalEmulator
 import com.sukisu.nova.ui.util.rootAvailable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.BufferedWriter
 import java.io.File
-import java.io.InputStream
-import java.io.InputStreamReader
 import java.nio.charset.Charset
 import java.util.Locale
-import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicBoolean
 
 class FileManagerViewModel : ViewModel() {
 
@@ -62,33 +65,51 @@ class FileManagerViewModel : ViewModel() {
     private val prefs = ksuApp.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private var searchJob: Job? = null
 
+    private val terminalEmulator = Vt100TerminalEmulator(initialCols = 56, initialRows = 32)
     private var scriptJob: Job? = null
-    @Volatile private var scriptProcess: Process? = null
-    @Volatile private var scriptWriter: BufferedWriter? = null
-    @Volatile private var scriptShellPid: Long = -1L
+    private var snapshotTickerJob: Job? = null
+    @Volatile private var activeSession: ScriptExecutionEngine.TerminalSessionHandle? = null
     @Volatile private var scriptTempFiles: List<String> = emptyList()
     @Volatile private var scriptAsRoot: Boolean = false
-    private val scriptLineId = AtomicLong(0L)
-    private val scriptLock = Any()
+    @Volatile private var lastTerminalCols: Int = 56
+    @Volatile private var lastTerminalRows: Int = 32
+    private val snapshotDirty = AtomicBoolean(false)
+
+    private val terminalDefaultFg = Color(0xFFE6EDF3)
+    private val terminalDefaultBg = Color(0xFF000000)
+    private val terminalCursorBg = Color(0xFFDCE3EA)
+    private val terminalCursorFg = Color(0xFF000000)
 
     init {
         viewModelScope.launch {
-            val hasRoot = withContext(Dispatchers.IO) {
-                runCatching { rootAvailable() }.getOrDefault(false)
+            val (hasRoot, rootSpace, sdSpace, extLabel) = withContext(Dispatchers.IO) {
+                val root = runCatching { rootAvailable() }.getOrDefault(false)
+                val rSpace = FileSystemEngine.getStorageSpace("/")
+                val sSpace = FileSystemEngine.getStorageSpace("/sdcard")
+                val pack = ScriptExecutionEngine.detectExpansionPack()
+                Tuple4(root, rSpace, sSpace, pack)
             }
+            val homeDir = loadHomeDirectory()
             val rightStart = if (hasRoot) "/data/adb" else "/sdcard/Download"
             _uiState.update {
                 it.copy(
                     isRootEnabled = hasRoot,
                     bookmarks = loadBookmarks(),
-                    leftPane = it.leftPane.copy(currentPath = "/sdcard"),
+                    leftPane = it.leftPane.copy(currentPath = homeDir),
                     rightPane = it.rightPane.copy(currentPath = rightStart),
+                    rootStorage = rootSpace,
+                    internalStorage = sdSpace,
+                    activeDiskInfo = FileSystemEngine.getStorageSpace(homeDir) ?: sdSpace,
+                    terminalPrefs = loadTerminalPreferences(),
+                    expansionPackLabel = extLabel,
                 )
             }
-            loadPane(PaneSide.LEFT, "/sdcard", pushHistory = false)
+            loadPane(PaneSide.LEFT, homeDir, pushHistory = false)
             loadPane(PaneSide.RIGHT, rightStart, pushHistory = false)
         }
     }
+
+    private data class Tuple4<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
     private fun updatePane(side: PaneSide, transform: (PaneState) -> PaneState) {
         _uiState.update { state ->
