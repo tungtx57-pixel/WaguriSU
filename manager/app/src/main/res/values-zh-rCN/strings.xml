@@ -2254,6 +2254,9 @@
     <string name="fm_term_exit_again">再按一次退出终端</string>
     <string name="fm_term_process_done">[进程已结束 (退出码 %1$d) - 按 Enter 或退出]</string>
     <string name="fm_term_paste">粘贴</string>
+    <string name="terminal_keyboard">显示或隐藏键盘</string>
+    <string name="terminal_options">终端选项</string>
+    <string name="terminal_sessions">终端会话</string>
     <string name="terminal_new_session">新建会话</string>
     <string name="terminal_keep_running">保持会话在后台运行</string>
     <string name="terminal_acquire_lock">保持 CPU 和 Wi-Fi 唤醒</string>

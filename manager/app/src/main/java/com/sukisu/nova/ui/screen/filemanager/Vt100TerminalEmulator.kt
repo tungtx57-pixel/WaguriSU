@@ -817,7 +817,7 @@ internal class Vt100TerminalEmulator(
     }
 
     private fun putCodePoint(cp: Int) {
-        val width = charDisplayWidth(cp)
+        val width = terminalCellWidth(cp)
         if (width == 0) return
 
         if (wrapPending && autoWrap) {
@@ -860,33 +860,6 @@ internal class Vt100TerminalEmulator(
             } else {
                 cursorCol = col + 1
             }
-        }
-    }
-
-    private fun charDisplayWidth(cp: Int): Int {
-        // Combining marks
-        val type = Character.getType(cp)
-        if (type == Character.NON_SPACING_MARK.toInt() ||
-            type == Character.ENCLOSING_MARK.toInt() ||
-            type == Character.FORMAT.toInt()
-        ) {
-            return 0
-        }
-        // Box drawing / geometric symbols / checkmarks remain 1-cell wide.
-        if (cp in 0x2500..0x259F || cp in 0x2700..0x27BF || cp in 0x2600..0x26FF) {
-            return 1
-        }
-        return when {
-            cp in 0x1100..0x115F -> 2
-            cp in 0x2E80..0xA4CF -> 2
-            cp in 0xAC00..0xD7A3 -> 2
-            cp in 0xF900..0xFAFF -> 2
-            cp in 0xFE10..0xFE6F -> 2
-            cp in 0xFF00..0xFF60 -> 2
-            cp in 0xFFE0..0xFFE6 -> 2
-            cp in 0x1F300..0x1FAFF -> 2
-            cp in 0x20000..0x3FFFD -> 2
-            else -> 1
         }
     }
 
@@ -1178,5 +1151,32 @@ internal class Vt100TerminalEmulator(
         }
         for (r in 0..last) appendRow(activeScreen[r])
         sb.toString().trimEnd('\n')
+    }
+}
+
+internal fun terminalCellWidth(cp: Int): Int {
+    // Combining marks
+    val type = Character.getType(cp)
+    if (type == Character.NON_SPACING_MARK.toInt() ||
+        type == Character.ENCLOSING_MARK.toInt() ||
+        type == Character.FORMAT.toInt()
+    ) {
+        return 0
+    }
+    // Box drawing / geometric symbols / checkmarks remain 1-cell wide.
+    if (cp in 0x2500..0x259F || cp in 0x2700..0x27BF || cp in 0x2600..0x26FF) {
+        return 1
+    }
+    return when {
+        cp in 0x1100..0x115F -> 2
+        cp in 0x2E80..0xA4CF -> 2
+        cp in 0xAC00..0xD7A3 -> 2
+        cp in 0xF900..0xFAFF -> 2
+        cp in 0xFE10..0xFE6F -> 2
+        cp in 0xFF00..0xFF60 -> 2
+        cp in 0xFFE0..0xFFE6 -> 2
+        cp in 0x1F300..0x1FAFF -> 2
+        cp in 0x20000..0x3FFFD -> 2
+        else -> 1
     }
 }

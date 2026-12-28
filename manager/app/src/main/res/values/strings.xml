@@ -2305,6 +2305,9 @@
     <string name="fm_term_exit_again">Press again to exit terminal</string>
     <string name="fm_term_process_done">[Process completed (code %1$d) - press Enter or Exit]</string>
     <string name="fm_term_paste">Paste</string>
+    <string name="terminal_keyboard">Show or hide keyboard</string>
+    <string name="terminal_options">Terminal options</string>
+    <string name="terminal_sessions">Terminal sessions</string>
     <string name="terminal_new_session">New session</string>
     <string name="terminal_keep_running">Keep session running in background</string>
     <string name="terminal_acquire_lock">Keep CPU and Wi-Fi awake</string>
