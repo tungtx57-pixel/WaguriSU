@@ -1,5 +1,6 @@
 package com.sukisu.nova.ui.screen.filemanager
 
+import android.content.pm.ApplicationInfo
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
@@ -166,6 +167,7 @@ data class InstalledAppEntry(
     val firstInstallTime: Long = 0L,
     val lastUpdateTime: Long = 0L,
     val uid: Int = 0,
+    val applicationInfo: ApplicationInfo? = null,
 )
 
 @Immutable

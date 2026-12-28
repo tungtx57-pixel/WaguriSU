@@ -9,6 +9,7 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,6 +52,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,8 +70,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sukisu.nova.R
+import com.sukisu.nova.ui.component.AppIconImage
 import com.sukisu.nova.ui.component.rememberControlledTextFieldState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -96,11 +100,16 @@ internal fun FileManagerInstalledAppsOverlay(
     }
 
     val bottomInsets = WindowInsets.navigationBars.union(WindowInsets.captionBar)
+    val overlayBackground = if (theme.surfaceColor == Color.Transparent) {
+        if (theme.isDark) Color.Black.copy(alpha = 0.62f) else Color.White.copy(alpha = 0.78f)
+    } else {
+        theme.surfaceColor
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(theme.surfaceColor)
+            .background(overlayBackground)
             .padding(top = topPadding)
             .windowInsetsPadding(bottomInsets),
     ) {
@@ -231,11 +240,54 @@ internal fun FileManagerInstalledAppsOverlay(
                 Text(stringResource(R.string.fm_apps_no_match), color = theme.onSurfaceVariant, fontSize = 13.5.sp)
             }
             else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
-                items(displayed, key = { it.packageName }) { app ->
+                items(displayed, key = { "${it.packageName}:${it.uid}" }) { app ->
                     InstalledAppRow(app = app, theme = theme, onClick = { onSelectApp(app) })
                     HorizontalDivider(thickness = 0.4.dp, color = theme.borderColor.copy(alpha = 0.5f))
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun InstalledAppIcon(
+    app: InstalledAppEntry,
+    size: Dp,
+) {
+    val appInfo = app.applicationInfo
+    if (appInfo != null) {
+        AppIconImage(
+            modifier = Modifier
+                .size(size)
+                .clip(RoundedCornerShape(8.dp)),
+            applicationInfo = appInfo,
+            label = app.appName,
+        )
+    } else {
+        val context = LocalContext.current
+        val iconBitmap by produceState<ImageBitmap?>(initialValue = null, key1 = "${app.packageName}:${app.apkPath}") {
+            value = withContext(Dispatchers.IO) {
+                ApkIconCache.getApkFileIcon(context, app.apkPath)
+                    ?: ApkIconCache.getAppIcon(context, app.packageName)
+            }
+        }
+        if (iconBitmap != null) {
+            Image(
+                bitmap = iconBitmap!!,
+                contentDescription = app.appName,
+                modifier = Modifier
+                    .size(size)
+                    .clip(RoundedCornerShape(8.dp)),
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Rounded.Android,
+                contentDescription = null,
+                tint = Color(0xFF3FB950),
+                modifier = Modifier
+                    .size(size)
+                    .padding((size / 10).coerceAtLeast(2.dp)),
+            )
         }
     }
 }
@@ -246,10 +298,6 @@ private fun InstalledAppRow(
     theme: FileManagerTheme,
     onClick: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val iconBitmap by produceState<ImageBitmap?>(initialValue = null, key1 = app.packageName) {
-        value = withContext(Dispatchers.IO) { ApkIconCache.getAppIcon(context, app.packageName) }
-    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -258,22 +306,7 @@ private fun InstalledAppRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (iconBitmap != null) {
-            Image(
-                bitmap = iconBitmap!!,
-                contentDescription = app.appName,
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(8.dp)),
-            )
-        } else {
-            Icon(
-                imageVector = Icons.Rounded.Android,
-                contentDescription = null,
-                tint = Color(0xFF3FB950),
-                modifier = Modifier.size(40.dp).padding(4.dp),
-            )
-        }
+        InstalledAppIcon(app = app, size = 40.dp)
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = app.appName,
@@ -294,9 +327,10 @@ private fun InstalledAppRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                val versionLabel = app.versionName.ifBlank { app.versionCode.toString() }
+                val rawVersion = app.versionName.ifBlank { app.versionCode.toString() }
+                val displayVersion = "v${rawVersion.trimStart('v', 'V')}"
                 Text(
-                    text = "v$versionLabel · ${FileSystemEngine.formatShortSize(app.apkSize)}",
+                    text = "$displayVersion · ${FileSystemEngine.formatShortSize(app.apkSize)}",
                     color = theme.onSurfaceVariant.copy(alpha = 0.85f),
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
@@ -311,7 +345,8 @@ private fun InstalledAppRow(
                         fontFamily = FontFamily.Monospace,
                         modifier = Modifier
                             .clip(RoundedCornerShape(4.dp))
-                            .background(theme.accentColor.copy(alpha = 0.14f))
+                            .background(theme.accentColor.copy(alpha = if (theme.isDark) 0.24f else 0.16f))
+                            .border(0.5.dp, theme.accentColor.copy(alpha = 0.45f), RoundedCornerShape(4.dp))
                             .padding(horizontal = 4.dp, vertical = 1.dp),
                     )
                 }
@@ -329,10 +364,8 @@ internal fun FmInstalledAppDetailDialog(
     onExtractApk: (InstalledAppEntry) -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var moreExpanded by remember { mutableStateOf(false) }
-    val iconBitmap by produceState<ImageBitmap?>(initialValue = null, key1 = app.packageName) {
-        value = withContext(Dispatchers.IO) { ApkIconCache.getAppIcon(context, app.packageName) }
-    }
 
     FmAlertDialog(
         theme = theme,
@@ -342,15 +375,7 @@ internal fun FmInstalledAppDetailDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (iconBitmap != null) {
-                    Image(
-                        bitmap = iconBitmap!!,
-                        contentDescription = null,
-                        modifier = Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)),
-                    )
-                } else {
-                    Icon(Icons.Rounded.Android, null, tint = Color(0xFF3FB950), modifier = Modifier.size(36.dp))
-                }
+                InstalledAppIcon(app = app, size = 36.dp)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(app.appName, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(app.packageName, fontSize = 11.sp, color = theme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -418,12 +443,8 @@ internal fun FmInstalledAppDetailDialog(
                         text = { Text(stringResource(R.string.fm_apps_open_app), color = theme.onSurface) },
                         onClick = {
                             moreExpanded = false
-                            runCatching {
-                                val intent = context.packageManager.getLaunchIntentForPackage(app.packageName)
-                                if (intent != null) {
-                                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    context.startActivity(intent)
-                                }
+                            scope.launch(Dispatchers.IO) {
+                                ApkInspector.launchApp(context, app.packageName)
                             }
                         },
                     )

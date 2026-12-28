@@ -1,6 +1,7 @@
 package com.sukisu.nova.ui.screen.filemanager
 
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -11,8 +12,13 @@ import android.os.Build
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.sukisu.nova.data.model.InstalledPackage
+import com.sukisu.nova.data.repository.SuperUserRepositoryImpl
 import com.sukisu.nova.ui.util.getRootShell
+import com.sukisu.nova.ui.util.rootAvailable
 import com.sukisu.nova.ui.util.shellQuote
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.security.MessageDigest
@@ -181,14 +187,145 @@ internal object ApkInspector {
     }
 
     @Suppress("DEPRECATION")
-    fun listInstalledApps(context: Context, includeSystem: Boolean = true): List<InstalledAppEntry> {
+    suspend fun listInstalledApps(
+        context: Context,
+        includeSystem: Boolean = true,
+        forceRefresh: Boolean = false,
+    ): List<InstalledAppEntry> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
+
+        // Tier 1: Root KsuService binder (bypasses Android 11+ package visibility without QUERY_ALL_PACKAGES)
+        val rootPackages = runCatching {
+            SuperUserRepositoryImpl().getAppList(force = forceRefresh).getOrNull()?.webUIPackages
+        }.getOrNull()
+
+        val entries = when {
+            !rootPackages.isNullOrEmpty() -> {
+                rootPackages
+                    .groupBy { it.packageName }
+                    .values
+                    .mapNotNull { group -> group.firstOrNull { it.uid / 100000 == 0 } ?: group.firstOrNull() }
+                    .mapNotNull { installed -> mapInstalledPackage(pm, installed) }
+            }
+            runCatching { rootAvailable() }.getOrDefault(false) -> {
+                listInstalledAppsViaRootPm(pm).ifEmpty { listInstalledAppsViaPm(pm) }
+            }
+            else -> listInstalledAppsViaPm(pm)
+        }
+
+        entries
+            .filter { includeSystem || !it.isSystem }
+            .sortedWith(compareBy<InstalledAppEntry> { it.isSystem }.thenBy { it.appName.lowercase(Locale.ROOT) })
+    }
+
+    @Suppress("DEPRECATION")
+    private fun mapInstalledPackage(pm: PackageManager, installed: InstalledPackage): InstalledAppEntry? {
+        val pkgInfo = installed.packageInfo
+        val app = installed.applicationInfo
+        val apkPath = app.sourceDir ?: return null
+        val pkg = installed.packageName
+        val isSystem = (app.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+        val label = runCatching { installed.label }.getOrDefault(pkg).ifBlank { pkg }
+        val baseSize = runCatching { File(apkPath).length() }.getOrDefault(0L)
+        val splitSize = app.splitSourceDirs?.sumOf { path ->
+            runCatching { File(path).length() }.getOrDefault(0L)
+        } ?: 0L
+        val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            pkgInfo.longVersionCode
+        } else {
+            pkgInfo.versionCode.toLong()
+        }
+        val userId = (app.uid / 100000).coerceAtLeast(0)
+        return InstalledAppEntry(
+            appName = label,
+            packageName = pkg,
+            apkPath = apkPath,
+            apkSize = baseSize,
+            isSystem = isSystem,
+            versionName = pkgInfo.versionName.orEmpty(),
+            versionCode = versionCode,
+            splitSize = splitSize,
+            targetSdk = app.targetSdkVersion,
+            minSdk = app.minSdkVersion,
+            dataDir1 = app.dataDir.orEmpty().ifBlank { "/data/user/$userId/$pkg" },
+            dataDir2 = "/storage/emulated/$userId/Android/data/$pkg",
+            obbDir = "/storage/emulated/$userId/Android/obb/$pkg",
+            firstInstallTime = pkgInfo.firstInstallTime,
+            lastUpdateTime = pkgInfo.lastUpdateTime,
+            uid = app.uid,
+            applicationInfo = app,
+        )
+    }
+
+    @Suppress("DEPRECATION")
+    private fun listInstalledAppsViaRootPm(pm: PackageManager): List<InstalledAppEntry> {
+        val out = ArrayList<String>()
+        val err = ArrayList<String>()
+        val res = runCatching {
+            getRootShell(globalMnt = true).newJob().add("pm list packages -f").to(out, err).exec()
+        }.getOrNull() ?: return emptyList()
+        if (!res.isSuccess || out.isEmpty()) return emptyList()
+
+        val seen = HashSet<String>()
+        val systemPrefixes = listOf("/system/", "/system_ext/", "/product/", "/vendor/", "/odm/", "/apex/")
+        return out.mapNotNull { rawLine ->
+            val line = rawLine.trim()
+            if (!line.startsWith("package:")) return@mapNotNull null
+            val body = line.removePrefix("package:")
+            val sep = body.lastIndexOf('=')
+            if (sep <= 0 || sep >= body.lastIndex) return@mapNotNull null
+            val apkPath = body.substring(0, sep).trim()
+            val pkg = body.substring(sep + 1).trim()
+            if (apkPath.isEmpty() || pkg.isEmpty() || !seen.add(pkg)) return@mapNotNull null
+
+            val isSysByPath = systemPrefixes.any { apkPath.startsWith(it) }
+            val pkgInfo = runCatching { pm.getPackageArchiveInfo(apkPath, 0) }.getOrNull()
+            val appInfo = pkgInfo?.applicationInfo?.apply {
+                sourceDir = apkPath
+                publicSourceDir = apkPath
+            }
+            val isSystem = isSysByPath || (appInfo != null && (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0)
+            val label = appInfo?.let {
+                runCatching { pm.getApplicationLabel(it).toString() }.getOrNull()
+            }.orEmpty().ifBlank { pkg }
+            val baseSize = runCatching { File(apkPath).length() }.getOrDefault(0L)
+            val splitSize = appInfo?.splitSourceDirs?.sumOf { path ->
+                runCatching { File(path).length() }.getOrDefault(0L)
+            } ?: 0L
+            val versionCode = if (pkgInfo != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pkgInfo.longVersionCode else pkgInfo.versionCode.toLong()
+            } else {
+                0L
+            }
+            InstalledAppEntry(
+                appName = label,
+                packageName = pkg,
+                apkPath = apkPath,
+                apkSize = baseSize,
+                isSystem = isSystem,
+                versionName = pkgInfo?.versionName.orEmpty(),
+                versionCode = versionCode,
+                splitSize = splitSize,
+                targetSdk = appInfo?.targetSdkVersion ?: 0,
+                minSdk = appInfo?.minSdkVersion ?: 0,
+                dataDir1 = appInfo?.dataDir.orEmpty().ifBlank { "/data/user/0/$pkg" },
+                dataDir2 = "/storage/emulated/0/Android/data/$pkg",
+                obbDir = "/storage/emulated/0/Android/obb/$pkg",
+                firstInstallTime = pkgInfo?.firstInstallTime ?: 0L,
+                lastUpdateTime = pkgInfo?.lastUpdateTime ?: 0L,
+                uid = appInfo?.uid ?: 0,
+                applicationInfo = appInfo,
+            )
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun listInstalledAppsViaPm(pm: PackageManager): List<InstalledAppEntry> {
         val packages = runCatching { pm.getInstalledPackages(0) }.getOrDefault(emptyList())
         return packages.mapNotNull { pkgInfo ->
             val info = pkgInfo.applicationInfo ?: return@mapNotNull null
-            val isSystem = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0
-            if (!includeSystem && isSystem) return@mapNotNull null
             val apkPath = info.sourceDir ?: return@mapNotNull null
+            val isSystem = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0
             val label = runCatching { pm.getApplicationLabel(info).toString() }.getOrDefault(info.packageName)
             val baseSize = runCatching { File(apkPath).length() }.getOrDefault(0L)
             val splitSize = info.splitSourceDirs?.sumOf { path ->
@@ -200,6 +337,7 @@ internal object ApkInspector {
                 pkgInfo.versionCode.toLong()
             }
             val pkg = info.packageName
+            val userId = (info.uid / 100000).coerceAtLeast(0)
             InstalledAppEntry(
                 appName = label,
                 packageName = pkg,
@@ -211,14 +349,35 @@ internal object ApkInspector {
                 splitSize = splitSize,
                 targetSdk = info.targetSdkVersion,
                 minSdk = info.minSdkVersion,
-                dataDir1 = info.dataDir.orEmpty().ifBlank { "/data/user/0/$pkg" },
-                dataDir2 = "/storage/emulated/0/Android/data/$pkg",
-                obbDir = "/storage/emulated/0/Android/obb/$pkg",
+                dataDir1 = info.dataDir.orEmpty().ifBlank { "/data/user/$userId/$pkg" },
+                dataDir2 = "/storage/emulated/$userId/Android/data/$pkg",
+                obbDir = "/storage/emulated/$userId/Android/obb/$pkg",
                 firstInstallTime = pkgInfo.firstInstallTime,
                 lastUpdateTime = pkgInfo.lastUpdateTime,
                 uid = info.uid,
+                applicationInfo = info,
             )
-        }.sortedWith(compareBy<InstalledAppEntry> { it.isSystem }.thenBy { it.appName.lowercase(Locale.ROOT) })
+        }
+    }
+
+    fun launchApp(context: Context, packageName: String) {
+        val launched = runCatching {
+            val intent = context.packageManager.getLaunchIntentForPackage(packageName)
+            if (intent != null) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+                true
+            } else {
+                false
+            }
+        }.getOrDefault(false)
+        if (!launched && runCatching { rootAvailable() }.getOrDefault(false)) {
+            runCatching {
+                getRootShell(globalMnt = true).newJob()
+                    .add("monkey -p ${packageName.shellQuote()} -c android.intent.category.LAUNCHER 1")
+                    .exec()
+            }
+        }
     }
 
     private fun digestColonHex(bytes: ByteArray, algorithm: String): String {
