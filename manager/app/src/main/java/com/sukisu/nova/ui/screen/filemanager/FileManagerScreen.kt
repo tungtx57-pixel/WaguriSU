@@ -160,7 +160,7 @@ fun FileManagerScreen() {
                     onClose = viewModel::closeInstalledApps,
                 )
 
-                else -> FileManagerDualPaneContent(
+                else -> MtBrowser(
                     state = state,
                     theme = theme,
                     visibleEntriesFor = viewModel::visibleEntries,
@@ -173,8 +173,8 @@ fun FileManagerScreen() {
                     onSyncOpposite = viewModel::syncActiveToOpposite,
                     onRemount = viewModel::remount,
                     onRefresh = viewModel::refreshBoth,
-                    onJumpPathDialog = {
-                        viewModel.openDialog(FileManagerDialog.JumpToPath(state.activePaneState.currentPath))
+                    onJumpPathDialog = { path ->
+                        viewModel.openDialog(FileManagerDialog.JumpToPath(path))
                     },
                     onJumpToPath = viewModel::jumpToPath,
                     onOpenBookmarks = { viewModel.openDialog(FileManagerDialog.Bookmarks) },
@@ -192,11 +192,11 @@ fun FileManagerScreen() {
                     },
                     onToggleInlineFilter = viewModel::toggleInlineFilter,
                     onNavigateBack = { viewModel.navigateBack(it) },
-                    onNavigateForward = { viewModel.navigateForward(it) },
+                    onNavigateHistory = { side, offset -> viewModel.navigateHistory(side, offset) },
                     onNavigateUp = { viewModel.navigateUp(it) },
                     onExitArchive = viewModel::exitArchive,
-                    onExtractArchiveAll = { archive ->
-                        viewModel.extractArchiveEntries(archive, null, state.oppositePaneState.currentPath)
+                    onExtractArchiveAll = { archive, destination ->
+                        viewModel.extractArchiveEntries(archive, null, destination)
                     },
                     onFlashArchiveModule = { archive ->
                         navigator.push(Route.Flash(FlashIt.FlashModules(listOf(Uri.fromFile(File(archive.stagedFilePath))))))

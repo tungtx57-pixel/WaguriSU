@@ -85,6 +85,7 @@ data class PaneState(
     val backStack: List<String> = emptyList(),
     val forwardStack: List<String> = emptyList(),
     val archive: ArchiveSession? = null,
+    val initialSide: PaneSide = side,
 )
 
 @Immutable

@@ -93,7 +93,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -121,7 +133,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 @Composable
-internal fun FileManagerDualPaneContent(
+internal fun MtBrowser(
     state: FileManagerUiState,
     theme: FileManagerTheme,
     visibleEntriesFor: (PaneState) -> List<FileEntry>,
@@ -134,7 +146,7 @@ internal fun FileManagerDualPaneContent(
     onSyncOpposite: () -> Unit,
     onRemount: (Boolean) -> Unit,
     onRefresh: () -> Unit,
-    onJumpPathDialog: () -> Unit,
+    onJumpPathDialog: (String) -> Unit,
     onJumpToPath: (String) -> Unit,
     onOpenBookmarks: () -> Unit,
     onAddBookmark: () -> Unit,
@@ -146,10 +158,10 @@ internal fun FileManagerDualPaneContent(
     onOpenTerminalSimulator: () -> Unit,
     onToggleInlineFilter: () -> Unit,
     onNavigateBack: (PaneSide) -> Unit,
-    onNavigateForward: (PaneSide) -> Unit,
+    onNavigateHistory: (PaneSide, Int) -> Unit,
     onNavigateUp: (PaneSide) -> Unit,
     onExitArchive: (PaneSide) -> Unit,
-    onExtractArchiveAll: (ArchiveSession) -> Unit,
+    onExtractArchiveAll: (ArchiveSession, String) -> Unit,
     onFlashArchiveModule: (ArchiveSession) -> Unit,
     onFilterChange: (PaneSide, String) -> Unit,
     onEntryClick: (PaneSide, FileEntry) -> Unit,
@@ -173,20 +185,19 @@ internal fun FileManagerDualPaneContent(
     modifier: Modifier = Modifier,
 ) {
     val active = state.activePaneState
-    val activeVisible = remember(active, visibleEntriesFor) { visibleEntriesFor(active) }
+    val activeVisible = remember(active.entries, active.showHidden, active.filterQuery) { visibleEntriesFor(active) }
     val activeFolders = remember(activeVisible) { activeVisible.count { it.isDirectory } }
     val activeFiles = activeVisible.size - activeFolders
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Authentic MT TopAppBar: ☰ | clickable Path + stats | ⋮
             MtTopAppBar(
                 state = state,
                 activeFolders = activeFolders,
                 activeFiles = activeFiles,
                 theme = theme,
                 onOpenDrawer = onOpenDrawer,
-                onJumpPathDialog = onJumpPathDialog,
+                onJumpPathDialog = { onJumpPathDialog(active.currentPath) },
                 onRefresh = onRefresh,
                 onOpenSearch = onOpenSearch,
                 onSelectAll = onSelectAll,
@@ -273,74 +284,62 @@ internal fun FileManagerDualPaneContent(
 
             HorizontalDivider(thickness = 0.5.dp, color = theme.borderColor)
 
-            // Dual-pane (or single-pane) edge-to-edge list area
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .background(theme.surfaceColor),
+            var split by rememberSaveable { mutableFloatStateOf(0.5f) }
+            var width by remember { mutableIntStateOf(0) }
+            val positions = remember { mutableMapOf<PaneSide, ScrollHistory>() }
+            Row(
+                Modifier.weight(1f).fillMaxWidth().background(theme.surfaceColor)
+                    .onSizeChanged { width = it.width },
             ) {
-                if (state.isDualPane) {
-                    Row(modifier = Modifier.fillMaxSize()) {
-                        FilePaneView(
-                            pane = state.leftPane,
-                            entries = visibleEntriesFor(state.leftPane),
-                            highlightedPaths = state.highlightedPaths,
-                            isActive = state.activePane == PaneSide.LEFT,
-                            isDual = true,
-                            theme = theme,
-                            onFocus = { onSelectPane(PaneSide.LEFT) },
-                            onNavigateUp = { onNavigateUp(PaneSide.LEFT) },
-                            onExitArchive = { onExitArchive(PaneSide.LEFT) },
-                            onExtractArchiveAll = onExtractArchiveAll,
-                            onFlashArchiveModule = onFlashArchiveModule,
-                            onEntryClick = { onEntryClick(PaneSide.LEFT, it) },
-                            onEntryLongClick = { onEntryLongClick(PaneSide.LEFT, it) },
-                            onToggleSelect = { onToggleSelect(PaneSide.LEFT, it) },
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                        )
+                val panes = if (state.isDualPane) listOf(state.leftPane, state.rightPane) else listOf(active)
+                for (pane in panes) {
+                    val side = pane.side
+                    if (state.isDualPane && side == PaneSide.RIGHT) {
                         Box(
-                            modifier = Modifier
-                                .width(1.dp)
-                                .fillMaxHeight()
-                                .background(theme.borderColor),
-                        )
-                        FilePaneView(
-                            pane = state.rightPane,
-                            entries = visibleEntriesFor(state.rightPane),
+                            Modifier.fillMaxHeight().width(12.dp)
+                                .draggable(
+                                    orientation = Orientation.Horizontal,
+                                    state = rememberDraggableState { dx ->
+                                        if (width > 0) split = (split + dx / width).coerceIn(0.32f, 0.68f)
+                                    },
+                                )
+                                .clickable { split = 0.5f },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(Modifier.fillMaxHeight().width(1.dp).background(theme.borderColor))
+                            Box(Modifier.size(4.dp, 36.dp).background(theme.onSurfaceVariant, CircleShape))
+                        }
+                    }
+                    key(pane.initialSide) {
+                        val entries = if (side == active.side) activeVisible else
+                            remember(pane.entries, pane.showHidden, pane.filterQuery) { visibleEntriesFor(pane) }
+                        BrowserColumn(
+                            pane = pane,
+                            entries = entries,
+                            history = positions.getOrPut(pane.initialSide) { ScrollHistory() },
                             highlightedPaths = state.highlightedPaths,
-                            isActive = state.activePane == PaneSide.RIGHT,
-                            isDual = true,
+                            isActive = side == active.side,
+                            isDual = state.isDualPane,
                             theme = theme,
-                            onFocus = { onSelectPane(PaneSide.RIGHT) },
-                            onNavigateUp = { onNavigateUp(PaneSide.RIGHT) },
-                            onExitArchive = { onExitArchive(PaneSide.RIGHT) },
-                            onExtractArchiveAll = onExtractArchiveAll,
-                            onFlashArchiveModule = onFlashArchiveModule,
-                            onEntryClick = { onEntryClick(PaneSide.RIGHT, it) },
-                            onEntryLongClick = { onEntryLongClick(PaneSide.RIGHT, it) },
-                            onToggleSelect = { onToggleSelect(PaneSide.RIGHT, it) },
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            onFocus = { if (side != active.side) onSelectPane(side) },
+                            onPath = { path ->
+                                onSelectPane(side)
+                                if (path == pane.currentPath) onJumpPathDialog(path) else onJumpToPath(path)
+                            },
+                            onNavigateUp = { onSelectPane(side); onNavigateUp(side) },
+                            onExitArchive = { onSelectPane(side); onExitArchive(side) },
+                            onExtractArchiveAll = { archive ->
+                                val other = if (side == PaneSide.LEFT) state.rightPane else state.leftPane
+                                onSelectPane(side)
+                                onExtractArchiveAll(archive, other.currentPath)
+                            },
+                            onFlashArchiveModule = { onSelectPane(side); onFlashArchiveModule(it) },
+                            onEntryClick = { onEntryClick(side, it) },
+                            onEntryLongClick = { onEntryLongClick(side, it) },
+                            onToggleSelect = { onToggleSelect(side, it) },
+                            modifier = Modifier.weight(if (side == PaneSide.LEFT) split else 1f - split).fillMaxHeight(),
                         )
                     }
-                } else {
-                    FilePaneView(
-                        pane = active,
-                        entries = activeVisible,
-                        highlightedPaths = state.highlightedPaths,
-                        isActive = true,
-                        isDual = false,
-                        theme = theme,
-                        onFocus = { },
-                        onNavigateUp = { onNavigateUp(active.side) },
-                        onExitArchive = { onExitArchive(active.side) },
-                        onExtractArchiveAll = onExtractArchiveAll,
-                        onFlashArchiveModule = onFlashArchiveModule,
-                        onEntryClick = { onEntryClick(active.side, it) },
-                        onEntryLongClick = { onEntryLongClick(active.side, it) },
-                        onToggleSelect = { onToggleSelect(active.side, it) },
-                        modifier = Modifier.fillMaxSize(),
-                    )
                 }
             }
 
@@ -365,13 +364,12 @@ internal fun FileManagerDualPaneContent(
                 )
             } else {
                 MtBottomNavBar(
-                    canBack = active.backStack.isNotEmpty() || active.archive != null,
-                    canForward = active.forwardStack.isNotEmpty() && active.archive == null,
+                    pane = active,
                     canUp = active.currentPath != "/" || active.archive != null,
                     isDualPane = state.isDualPane,
                     theme = theme,
                     onBack = { onNavigateBack(active.side) },
-                    onForward = { onNavigateForward(active.side) },
+                    onHistory = { onNavigateHistory(active.side, it) },
                     onNewItemDialog = onNewItemDialog,
                     onSwapPanes = onSwapPanes,
                     onToggleDualPane = onToggleDualPane,
@@ -524,6 +522,9 @@ private fun MtTopAppBar(
             )
         }
 
+        Box(Modifier.size(42.dp).clickable(onClick = onOpenSearch), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Search, stringResource(R.string.fm_search_title), tint = theme.onSurface)
+        }
         Box {
             Box(
                 modifier = Modifier
@@ -541,9 +542,6 @@ private fun MtTopAppBar(
             ) {
                 MtMenuItem(Icons.Rounded.Refresh, stringResource(R.string.refresh), theme.onSurface) {
                     menuOpen = false; onRefresh()
-                }
-                MtMenuItem(Icons.Rounded.Search, stringResource(R.string.fm_search_title), theme.onSurface) {
-                    menuOpen = false; onOpenSearch()
                 }
                 MtMenuItem(Icons.Rounded.Check, stringResource(R.string.fm_select_all), theme.onSurface) {
                     menuOpen = false; onSelectAll()
@@ -730,7 +728,7 @@ private fun MtLeftDrawerPanel(
         HorizontalDivider(thickness = 0.5.dp, color = theme.borderColor, modifier = Modifier.padding(vertical = 4.dp))
 
         // Quick Bookmarks
-        state.bookmarks.take(8).forEach { bm ->
+        state.bookmarks.sortedByDescending { it.isCustom }.forEach { bm ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -853,13 +851,12 @@ private fun DrawerNavRow(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MtBottomNavBar(
-    canBack: Boolean,
-    canForward: Boolean,
+    pane: PaneState,
     canUp: Boolean,
     isDualPane: Boolean,
     theme: FileManagerTheme,
     onBack: () -> Unit,
-    onForward: () -> Unit,
+    onHistory: (Int) -> Unit,
     onNewItemDialog: (NewItemKind) -> Unit,
     onSwapPanes: () -> Unit,
     onToggleDualPane: () -> Unit,
@@ -875,20 +872,42 @@ private fun MtBottomNavBar(
             .background(theme.cardColor),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BottomIconButton(
-            icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-            tint = if (canBack) theme.onSurface else theme.onSurfaceVariant.copy(alpha = 0.35f),
-            enabled = canBack,
-            onClick = onBack,
-            modifier = Modifier.weight(1f),
-        )
-        BottomIconButton(
-            icon = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-            tint = if (canForward) theme.onSurface else theme.onSurfaceVariant.copy(alpha = 0.35f),
-            enabled = canForward,
-            onClick = onForward,
-            modifier = Modifier.weight(1f),
-        )
+        for (direction in listOf(-1, 1)) {
+            val back = direction < 0
+            val paths = when {
+                pane.archive != null -> emptyList()
+                back -> pane.backStack
+                else -> pane.forwardStack
+            }
+            val enabled = paths.isNotEmpty() || (back && pane.archive != null)
+            var showHistory by remember(pane.side, pane.currentPath, paths) { mutableStateOf(false) }
+            Box(
+                Modifier.weight(1f).fillMaxHeight().combinedClickable(
+                    enabled = enabled,
+                    onClick = { if (back) onBack() else onHistory(1) },
+                    onLongClick = if (paths.isEmpty()) null else ({ showHistory = true }),
+                ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (back) Icons.AutoMirrored.Rounded.KeyboardArrowLeft else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = paths.lastOrNull(),
+                    tint = if (enabled) theme.onSurface else theme.onSurfaceVariant.copy(alpha = 0.35f),
+                )
+                DropdownMenu(
+                    expanded = showHistory,
+                    onDismissRequest = { showHistory = false },
+                    containerColor = theme.dialogColor,
+                ) {
+                    paths.asReversed().forEachIndexed { index, path ->
+                        MtMenuItem(Icons.Rounded.Folder, path, theme.accentColor) {
+                            showHistory = false
+                            onHistory(direction * (index + 1))
+                        }
+                    }
+                }
+            }
+        }
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -1092,14 +1111,54 @@ private fun MtSelectionActionBar(
     }
 }
 
+private data class BrowserLocation(val path: String, val archive: String?, val innerDir: String?)
+
+private class ScrollHistory : LinkedHashMap<BrowserLocation, Pair<Int, Int>>() {
+    override fun removeEldestEntry(
+        eldest: MutableMap.MutableEntry<BrowserLocation, Pair<Int, Int>>,
+    ) = size > 32
+}
+
 @Composable
-private fun FilePaneView(
+private fun DirectoryTrail(pane: PaneState, theme: FileManagerTheme, onPath: (String) -> Unit) {
+    val path = pane.currentPath
+    val scroll = rememberScrollState()
+    LaunchedEffect(path, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
+    val parents = remember(path) {
+        buildList {
+            add("/")
+            var prefix = ""
+            for (part in path.split('/').filter { it.isNotEmpty() }) {
+                prefix += "/$part"
+                add(prefix)
+            }
+        }
+    }
+    Row(Modifier.fillMaxWidth().horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) {
+        parents.forEach { target ->
+            if (target != "/") Text("›", color = theme.onSurfaceVariant, fontSize = 12.sp)
+            Text(
+                if (target == "/") "/" else target.substringAfterLast('/'),
+                color = if (target == path) theme.accentColor else theme.onSurface,
+                fontWeight = FontWeight.Medium,
+                fontSize = 12.sp,
+                maxLines = 1,
+                modifier = Modifier.clickable { onPath(target) }.padding(horizontal = 8.dp, vertical = 9.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun BrowserColumn(
     pane: PaneState,
     entries: List<FileEntry>,
     highlightedPaths: Set<String>,
     isActive: Boolean,
     isDual: Boolean,
     theme: FileManagerTheme,
+    history: ScrollHistory,
+    onPath: (String) -> Unit,
     onFocus: () -> Unit,
     onNavigateUp: () -> Unit,
     onExitArchive: () -> Unit,
@@ -1111,60 +1170,37 @@ private fun FilePaneView(
     modifier: Modifier = Modifier,
 ) {
     val archive = pane.archive
-    val paneAlpha = if (isActive || !isDual) 1f else 0.72f
-
-    Column(
-        modifier = modifier
-            .alpha(paneAlpha)
-            .clickable(interactionSource = null, indication = null, onClick = onFocus),
-    ) {
-        // Subtle 2dp active-pane indicator strip at top
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(2.dp)
-                .background(if (isActive && isDual) theme.accentColor else Color.Transparent),
-        )
-
-        // Minimal pane sub-path label only in dual-pane mode
-        if (isDual) {
-            val label = if (archive != null) {
-                "[${archive.archivePath.substringAfterLast('/')}]"
-            } else {
-                pane.currentPath
+    val location = BrowserLocation(pane.currentPath, archive?.archivePath, archive?.innerDir)
+    Column(modifier.clickable(interactionSource = null, indication = null, onClick = onFocus)) {
+        Row(
+            Modifier.fillMaxWidth()
+                .background(if (isActive) theme.accentColor.copy(alpha = 0.09f) else theme.cardColor)
+                .clickable(onClick = onFocus),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f)) {
+                if (archive == null) {
+                    DirectoryTrail(pane, theme, onPath)
+                } else {
+                    Text(
+                        archive.archivePath.substringAfterLast('/') + "/" + archive.innerDir,
+                        color = theme.accentColor, fontSize = 12.sp, maxLines = 1,
+                        overflow = TextOverflow.StartEllipsis, modifier = Modifier.padding(8.dp),
+                    )
+                }
             }
-            Text(
-                text = label,
-                color = if (isActive) theme.accentColor else theme.onSurfaceVariant,
-                fontSize = 10.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
-                maxLines = 1,
-                overflow = TextOverflow.StartEllipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(if (isActive) theme.accentColor.copy(alpha = 0.08f) else Color.Transparent)
-                    .clickable(onClick = onFocus)
-                    .padding(horizontal = 7.dp, vertical = 3.dp),
-            )
+            if (pane.selectedPaths.isNotEmpty()) {
+                Text("✓ ${pane.selectedPaths.size}", color = theme.accentColor,
+                    fontSize = 11.sp, modifier = Modifier.padding(end = 6.dp))
+            }
         }
-
-        // Archive mode banner when inside a ZIP/TAR
+        HorizontalDivider(color = if (isActive) theme.accentColor else theme.borderColor, thickness = 2.dp)
         if (archive != null) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(theme.accentColor.copy(alpha = 0.14f))
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = stringResource(R.string.fm_archive_mode),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = theme.accentColor,
-                )
+                MiniActionPill(stringResource(R.string.fm_exit_archive), theme.onSurfaceVariant, onExitArchive)
                 MiniActionPill(stringResource(R.string.fm_extract_to_other), theme.accentColor) {
                     onExtractArchiveAll(archive)
                 }
@@ -1173,8 +1209,6 @@ private fun FilePaneView(
                         onFlashArchiveModule(archive)
                     }
                 }
-                Spacer(Modifier.weight(1f))
-                MiniActionPill(stringResource(R.string.fm_exit_archive), theme.onSurfaceVariant, onExitArchive)
             }
         }
 
@@ -1201,49 +1235,39 @@ private fun FilePaneView(
                 }
             }
 
-            else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
-                if ((pane.currentPath != "/" || archive != null) && pane.filterQuery.isBlank()) {
-                    item(key = "__parent__") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(onClick = onNavigateUp)
-                                .padding(horizontal = 8.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Folder,
-                                contentDescription = null,
-                                tint = Color(0xFFF5A623),
-                                modifier = Modifier.size(24.dp),
-                            )
-                            Text(
-                                text = "..",
-                                color = theme.onSurface,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Medium,
-                            )
+            else -> key(location, pane.filterQuery) {
+                val saved = history[location].takeIf { pane.filterQuery.isEmpty() }
+                val list = rememberLazyListState(saved?.first ?: 0, saved?.second ?: 0)
+                DisposableEffect(list) {
+                    onDispose {
+                        if (pane.filterQuery.isEmpty()) {
+                            history[location] = list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset
                         }
                     }
                 }
-
-                if (entries.isEmpty()) {
-                    item(key = "__empty__") {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 28.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.fm_empty_dir),
-                                color = theme.onSurfaceVariant,
-                                fontSize = 12.sp,
-                            )
+                LazyColumn(Modifier.fillMaxSize(), state = list) {
+                    if ((pane.currentPath != "/" || archive != null) && pane.filterQuery.isBlank()) {
+                        item(key = "__parent__") {
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                                    .clickable(onClick = onNavigateUp).padding(horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                            ) {
+                                Icon(Icons.Rounded.Folder, null, Modifier.size(28.dp), tint = Color(0xFFF5A623))
+                                Text("..", color = theme.onSurface, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.weight(1f))
+                                Icon(Icons.Rounded.KeyboardArrowUp, null, tint = theme.onSurfaceVariant)
+                            }
                         }
                     }
-                } else {
+                    if (entries.isEmpty()) {
+                        item {
+                            Box(Modifier.fillMaxWidth().padding(vertical = 28.dp), contentAlignment = Alignment.Center) {
+                                Text(stringResource(R.string.fm_empty_dir), color = theme.onSurfaceVariant, fontSize = 12.sp)
+                            }
+                        }
+                    }
                     items(entries, key = { it.path }) { entry ->
                         MtFileEntryRow(
                             entry = entry,
@@ -1255,6 +1279,7 @@ private fun FilePaneView(
                             onLongClick = { onEntryLongClick(entry) },
                             onToggleSelect = { onToggleSelect(entry.path) },
                         )
+                        HorizontalDivider(Modifier.padding(start = 44.dp), thickness = 0.5.dp, color = theme.borderColor)
                     }
                 }
             }
@@ -1287,6 +1312,7 @@ private fun MtFileEntryRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 52.dp)
             .background(rowBg)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = if (isDual) 6.dp else 10.dp, vertical = 7.dp),
@@ -1295,7 +1321,7 @@ private fun MtFileEntryRow(
     ) {
         Box(
             modifier = Modifier
-                .size(if (isDual) 28.dp else 34.dp)
+                .size(if (isDual) 32.dp else 36.dp)
                 .clickable(onClick = onToggleSelect),
             contentAlignment = Alignment.Center,
         ) {
@@ -1337,7 +1363,7 @@ private fun MtFileEntryRow(
                                 .clip(RoundedCornerShape(5.dp)),
                         )
                     } else {
-                        Icon(Icons.Rounded.Android, null, tint = Color(0xFF3FB950), modifier = Modifier.size(if (isDual) 24.dp else 28.dp))
+                        Icon(Icons.Rounded.Android, null, tint = Color(0xFF3FB950), modifier = Modifier.size(if (isDual) 29.dp else 32.dp))
                     }
                 }
 
@@ -1354,7 +1380,7 @@ private fun MtFileEntryRow(
                         FileCategory.AUDIO_VIDEO -> Icons.Rounded.PlayArrow to Color(0xFFAB47BC)
                         FileCategory.BINARY -> Icons.Rounded.Article to theme.onSurfaceVariant
                     }
-                    Icon(icon, null, tint = tint, modifier = Modifier.size(if (isDual) 24.dp else 28.dp))
+                    Icon(icon, null, tint = tint, modifier = Modifier.size(if (isDual) 29.dp else 32.dp))
                 }
             }
         }
@@ -1363,47 +1389,30 @@ private fun MtFileEntryRow(
             Text(
                 text = entry.name,
                 color = nameColor,
-                fontSize = if (isDual) 12.5.sp else 13.5.sp,
+                fontSize = if (isDual) 13.sp else 14.sp,
                 fontWeight = if (highlighted) FontWeight.Medium else FontWeight.Normal,
                 lineHeight = if (isDual) 15.sp else 17.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            val meta = if (isDual) {
+            val details = remember(entry) {
+                listOfNotNull(
+                    entry.permissions.takeIf { it.isNotBlank() && !entry.isArchiveEntry },
+                    entry.lastModified.takeIf { it > 0 }?.let { FileSystemEngine.formatShortTimestamp(it) },
+                ).joinToString("  ")
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    details, modifier = Modifier.weight(1f), color = theme.onSurfaceVariant,
+                    fontSize = 10.sp, lineHeight = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
                 if (!entry.isDirectory) {
-                    buildString {
-                        if (entry.permissions.isNotBlank() && !entry.isArchiveEntry) {
-                            append(entry.permissions)
-                            append("  ")
-                        }
-                        append(FileSystemEngine.formatShortSize(entry.size))
-                    }
-                } else {
-                    if (entry.lastModified > 0L) FileSystemEngine.formatShortTimestamp(entry.lastModified) else ""
-                }
-            } else {
-                buildString {
-                    if (entry.lastModified > 0L) {
-                        append(FileSystemEngine.formatShortTimestamp(entry.lastModified))
-                    }
-                    if (entry.permissions.isNotBlank() && !entry.isArchiveEntry) {
-                        if (isNotEmpty()) append("  ")
-                        append(entry.permissions)
-                    }
-                    if (!entry.isDirectory) {
-                        if (isNotEmpty()) append("  ")
-                        append(FileSystemEngine.formatShortSize(entry.size))
-                    }
+                    Text(
+                        FileSystemEngine.formatShortSize(entry.size), modifier = Modifier.padding(start = 3.dp),
+                        color = theme.onSurfaceVariant, fontSize = 10.sp, lineHeight = 13.sp, maxLines = 1,
+                    )
                 }
             }
-            Text(
-                text = meta,
-                color = if (highlighted) Color(0xFF34C759).copy(alpha = 0.8f) else theme.onSurfaceVariant,
-                fontSize = if (isDual) 9.sp else 10.sp,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }

@@ -65,6 +65,7 @@ class FileManagerViewModel : ViewModel() {
     val uiState: StateFlow<FileManagerUiState> = _uiState.asStateFlow()
 
     private val prefs = ksuApp.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val listingJobs = mutableMapOf<PaneSide, Job>()
     private var searchJob: Job? = null
 
     private val terminalEmulator = Vt100TerminalEmulator(initialCols = 56, initialRows = 32)
@@ -154,11 +155,10 @@ class FileManagerViewModel : ViewModel() {
         _uiState.update { st ->
             val next = !st.inlineFilterVisible
             if (!next) {
-                val active = st.activePane
                 st.copy(
                     inlineFilterVisible = false,
-                    leftPane = if (active == PaneSide.LEFT) st.leftPane.copy(filterQuery = "") else st.leftPane,
-                    rightPane = if (active == PaneSide.RIGHT) st.rightPane.copy(filterQuery = "") else st.rightPane,
+                    leftPane = st.leftPane.copy(filterQuery = ""),
+                    rightPane = st.rightPane.copy(filterQuery = ""),
                 )
             } else {
                 st.copy(inlineFilterVisible = true)
@@ -212,6 +212,8 @@ class FileManagerViewModel : ViewModel() {
     }
 
     fun swapPanes() {
+        val current = _uiState.value
+        if (current.isBusy || current.leftPane.isLoading || current.rightPane.isLoading) return
         _uiState.update { state ->
             val newLeft = state.rightPane.copy(side = PaneSide.LEFT)
             val newRight = state.leftPane.copy(side = PaneSide.RIGHT)
@@ -293,7 +295,8 @@ class FileManagerViewModel : ViewModel() {
                 currentPath = clean,
             )
         }
-        viewModelScope.launch {
+        listingJobs[side]?.cancel()
+        listingJobs[side] = viewModelScope.launch {
             val (result, diskInfo) = withContext(Dispatchers.IO) {
                 FileSystemEngine.listDirectory(clean, useRoot) to
                     if (side == _uiState.value.activePane) FileSystemEngine.getStorageSpace(clean) else null
@@ -343,33 +346,23 @@ class FileManagerViewModel : ViewModel() {
         return true
     }
 
-    fun navigateBack(side: PaneSide): Boolean {
-        val p = pane(side)
-        if (p.archive != null) {
-            return navigateUp(side)
-        }
-        val prev = p.backStack.lastOrNull() ?: return false
-        updatePane(side) {
-            it.copy(
-                backStack = it.backStack.dropLast(1),
-                forwardStack = (it.forwardStack + it.currentPath).takeLast(32),
-            )
-        }
-        loadPane(side, prev, pushHistory = false)
-        return true
-    }
+    fun navigateBack(side: PaneSide): Boolean =
+        if (pane(side).archive != null) navigateUp(side) else navigateHistory(side, -1)
 
-    fun navigateForward(side: PaneSide): Boolean {
-        val p = pane(side)
-        if (p.archive != null) return false
-        val next = p.forwardStack.lastOrNull() ?: return false
+    // Both stacks end at the nearest directory. Preserve skipped paths for the reverse trip.
+    fun navigateHistory(side: PaneSide, offset: Int): Boolean {
+        val current = pane(side)
+        if (current.archive != null || offset == 0) return false
+        val timeline = current.backStack + current.currentPath + current.forwardStack.asReversed()
+        val index = current.backStack.size + offset
+        val destination = timeline.getOrNull(index) ?: return false
         updatePane(side) {
             it.copy(
-                forwardStack = it.forwardStack.dropLast(1),
-                backStack = (it.backStack + it.currentPath).takeLast(32),
+                backStack = timeline.take(index).takeLast(32),
+                forwardStack = timeline.drop(index + 1).asReversed().takeLast(32),
             )
         }
-        loadPane(side, next, pushHistory = false)
+        loadPane(side, destination, pushHistory = false)
         return true
     }
 
@@ -384,7 +377,8 @@ class FileManagerViewModel : ViewModel() {
         val p = pane(side)
         val archive = p.archive ?: return
         updatePane(side) { it.copy(isLoading = true, error = null) }
-        viewModelScope.launch {
+        listingJobs[side]?.cancel()
+        listingJobs[side] = viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 ArchiveEngine.listArchiveEntries(File(archive.stagedFilePath), archive.innerDir)
             }
