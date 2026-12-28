@@ -2064,7 +2064,7 @@
     <string name="fm_perm_owner">所有者</string>
     <string name="fm_perm_group">用户组</string>
     <string name="fm_perm_others">其他</string>
-    <string name="fm_perm_special">特殊</string>
+    <string name="fm_perm_special">特殊权限</string>
     <string name="fm_perm_read">读</string>
     <string name="fm_perm_write">写</string>
     <string name="fm_perm_exec">执行</string>
@@ -2073,6 +2073,12 @@
     <string name="fm_perm_gid">GID</string>
     <string name="fm_perm_recursive">递归应用</string>
     <string name="fm_perm_selinux">SELinux 上下文</string>
+    <string name="fm_parent">上级目录</string>
+    <string name="fm_type_file">文件</string>
+    <string name="fm_type_folder">目录</string>
+    <string name="fm_type_link">符号链接</string>
+    <string name="fm_modify">修改</string>
+    <string name="fm_checksum">校验和</string>
     <string name="fm_properties">属性</string>
     <string name="fm_prop_path">路径</string>
     <string name="fm_prop_type">类型</string>

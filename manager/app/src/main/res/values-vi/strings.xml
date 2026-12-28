@@ -548,7 +548,7 @@
     <string name="fm_perm_owner">Chủ sở hữu</string>
     <string name="fm_perm_group">Nhóm</string>
     <string name="fm_perm_others">Khác</string>
-    <string name="fm_perm_special">Đặc biệt</string>
+    <string name="fm_perm_special">Quyền đặc biệt</string>
     <string name="fm_perm_read">Đọc</string>
     <string name="fm_perm_write">Ghi</string>
     <string name="fm_perm_exec">Chạy</string>
@@ -557,6 +557,12 @@
     <string name="fm_perm_gid">GID</string>
     <string name="fm_perm_recursive">Áp dụng đệ quy</string>
     <string name="fm_perm_selinux">Ngữ cảnh SELinux</string>
+    <string name="fm_parent">Thư mục cha</string>
+    <string name="fm_type_file">Tệp</string>
+    <string name="fm_type_folder">Thư mục</string>
+    <string name="fm_type_link">Liên kết</string>
+    <string name="fm_modify">SỬA</string>
+    <string name="fm_checksum">Mã băm</string>
     <string name="fm_properties">Thuộc tính</string>
     <string name="fm_prop_path">Đường dẫn</string>
     <string name="fm_prop_type">Loại</string>

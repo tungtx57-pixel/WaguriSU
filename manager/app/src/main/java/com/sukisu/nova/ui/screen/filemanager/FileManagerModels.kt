@@ -54,6 +54,8 @@ data class FileEntry(
     val octalMode: String = "0000",
     val uid: Int = 0,
     val gid: Int = 0,
+    val ownerName: String = "",
+    val groupName: String = "",
     val isArchiveEntry: Boolean = false,
     val archiveEntryPath: String? = null,
     val compressedSize: Long = 0L,
@@ -323,7 +325,7 @@ data class ScriptRunnerState(
 )
 
 sealed interface FileManagerDialog {
-    data class ItemMenu(val entry: FileEntry) : FileManagerDialog
+    data class ItemMenu(val entries: List<FileEntry>) : FileManagerDialog
     data class Rename(val entry: FileEntry) : FileManagerDialog
     data class BatchRename(val entries: List<FileEntry>) : FileManagerDialog
     data class NewItem(val kind: NewItemKind) : FileManagerDialog
@@ -334,7 +336,7 @@ sealed interface FileManagerDialog {
         val isMove: Boolean,
     ) : FileManagerDialog
     data class JumpToPath(val initialPath: String) : FileManagerDialog
-    data class Permissions(val entries: List<FileEntry>, val selinuxContext: String = "") : FileManagerDialog
+    data class Permissions(val entries: List<FileEntry>, val ownership: Boolean, val selinuxContext: String = "") : FileManagerDialog
     data class Properties(val info: FilePropertiesInfo) : FileManagerDialog
     data class Compress(val entries: List<FileEntry>, val defaultName: String) : FileManagerDialog
     data class Search(

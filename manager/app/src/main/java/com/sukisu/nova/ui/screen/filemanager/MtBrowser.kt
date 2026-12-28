@@ -175,14 +175,7 @@ internal fun MtBrowser(
     onSelectAll: () -> Unit,
     onInvertSelection: () -> Unit,
     onClearSelection: () -> Unit,
-    onCopyToOther: () -> Unit,
-    onMoveToOther: () -> Unit,
-    onDeleteSelected: () -> Unit,
-    onRenameOrBatch: () -> Unit,
-    onPermissionsSelected: () -> Unit,
-    onCompressSelected: () -> Unit,
     onCompareSelected: () -> Unit,
-    onPropertiesSelected: () -> Unit,
     onNewItemDialog: (NewItemKind) -> Unit,
     onSortDialog: () -> Unit,
     onToggleHidden: () -> Unit,
@@ -349,18 +342,15 @@ internal fun MtBrowser(
             // Bottom bar: MT 5-icon bar (<, >, +, ⇄, ↑) or contextual selection action bar
             if (active.selectedPaths.isNotEmpty()) {
                 MtSelectionActionBar(
-                    selectedCount = active.selectedPaths.size,
                     theme = theme,
-                    onCopyToOther = onCopyToOther,
-                    onMoveToOther = onMoveToOther,
-                    onDeleteSelected = onDeleteSelected,
-                    onRenameOrBatch = onRenameOrBatch,
                     onSelectAll = onSelectAll,
                     onInvertSelection = onInvertSelection,
-                    onPermissionsSelected = onPermissionsSelected,
-                    onCompressSelected = onCompressSelected,
                     onCompareSelected = onCompareSelected,
-                    onPropertiesSelected = onPropertiesSelected,
+                    onMenu = {
+                        active.entries.firstOrNull { it.path in active.selectedPaths }?.let {
+                            onEntryLongClick(active.side, it)
+                        }
+                    },
                     onClearSelection = onClearSelection,
                 )
             } else {
@@ -482,7 +472,9 @@ private fun MtTopAppBar(
                 maxLines = 1, overflow = TextOverflow.StartEllipsis,
             )
             Text(
-                stringResource(R.string.fm_pane_counts, activeFolders, activeFiles) + diskLabel,
+                stringResource(R.string.fm_pane_counts, activeFolders, activeFiles) +
+                    (if (active.selectedPaths.isEmpty()) "" else "  " +
+                        stringResource(R.string.fm_selected_count, active.selectedPaths.size)) + diskLabel,
                 color = theme.onSurface, fontSize = 11.sp, lineHeight = 14.sp,
                 maxLines = 1, modifier = Modifier.horizontalScroll(rememberScrollState()),
             )
@@ -531,8 +523,12 @@ private fun MtTopAppBar(
                 MtMenuItem(Icons.Rounded.Star, stringResource(R.string.fm_add_bookmark), theme.onSurface) {
                     menuOpen = false; onAddBookmark()
                 }
-                MtMenuItem(Icons.Rounded.Home, stringResource(R.string.fm_menu_set_home), theme.onSurface) {
-                    menuOpen = false; onSetAsHome()
+                if (active.archive == null) {
+                    val side = if (active.side == PaneSide.LEFT) R.string.fm_pane_left else R.string.fm_pane_right
+                    MtMenuItem(Icons.Rounded.Home, stringResource(R.string.fm_menu_set_home) +
+                        " · " + stringResource(side), theme.onSurface) {
+                        menuOpen = false; onSetAsHome()
+                    }
                 }
                 if (state.isDualPane) {
                     MtMenuItem(Icons.Rounded.Swipe, stringResource(R.string.fm_swap_panes), theme.onSurface) {
@@ -913,8 +909,7 @@ private fun MtBottomNavBar(
                 .weight(1f)
                 .fillMaxHeight()
                 .combinedClickable(
-                    enabled = canUp,
-                    onClick = onUp,
+                    onClick = { if (canUp) onUp() },
                     onLongClick = onGoHome,
                 ),
             contentAlignment = Alignment.Center,
@@ -986,94 +981,26 @@ private fun MtSwapArrowsIcon(
 }
 
 @Composable
-private fun BottomIconButton(
-    icon: ImageVector,
-    tint: Color,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier
-            .fillMaxHeight()
-            .clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
-    }
-}
-
-@Composable
 private fun MtSelectionActionBar(
-    selectedCount: Int,
     theme: FileManagerTheme,
-    onCopyToOther: () -> Unit,
-    onMoveToOther: () -> Unit,
-    onDeleteSelected: () -> Unit,
-    onRenameOrBatch: () -> Unit,
     onSelectAll: () -> Unit,
     onInvertSelection: () -> Unit,
-    onPermissionsSelected: () -> Unit,
-    onCompressSelected: () -> Unit,
-    onCompareSelected: () -> Unit,
-    onPropertiesSelected: () -> Unit,
     onClearSelection: () -> Unit,
+    onCompareSelected: () -> Unit,
+    onMenu: () -> Unit,
 ) {
-    var moreOpen by remember { mutableStateOf(false) }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .background(theme.surfaceColor)
-            .padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = "$selectedCount",
-            color = theme.accentColor,
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 8.dp),
-        )
-        BottomIconButton(Icons.Rounded.ContentCopy, theme.accentColor, true, onCopyToOther, Modifier.weight(1f))
-        BottomIconButton(Icons.Rounded.DriveFileMove, theme.onSurface, true, onMoveToOther, Modifier.weight(1f))
-        BottomIconButton(Icons.Rounded.DeleteOutline, theme.errorColor, true, onDeleteSelected, Modifier.weight(1f))
-        BottomIconButton(Icons.Rounded.Edit, theme.onSurface, true, onRenameOrBatch, Modifier.weight(1f))
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .clickable { moreOpen = true },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Filled.MoreVert, contentDescription = null, tint = theme.onSurface, modifier = Modifier.size(21.dp))
-            DropdownMenu(
-                expanded = moreOpen,
-                onDismissRequest = { moreOpen = false },
-                containerColor = theme.surfaceColor,
-                shape = RoundedCornerShape(2.dp),
-            ) {
-                MtMenuItem(Icons.Rounded.Check, stringResource(R.string.fm_select_all), theme.onSurface) {
-                    moreOpen = false; onSelectAll()
-                }
-                MtMenuItem(Icons.Rounded.Swipe, stringResource(R.string.fm_invert_selection), theme.onSurface) {
-                    moreOpen = false; onInvertSelection()
-                }
-                MtMenuItem(Icons.Rounded.Tune, stringResource(R.string.fm_permissions), theme.onSurface) {
-                    moreOpen = false; onPermissionsSelected()
-                }
-                MtMenuItem(Icons.Rounded.Backup, stringResource(R.string.fm_compress), theme.onSurface) {
-                    moreOpen = false; onCompressSelected()
-                }
-                MtMenuItem(Icons.Rounded.Code, stringResource(R.string.fm_compare), theme.onSurface) {
-                    moreOpen = false; onCompareSelected()
-                }
-                MtMenuItem(Icons.Rounded.Info, stringResource(R.string.fm_properties), theme.onSurface) {
-                    moreOpen = false; onPropertiesSelected()
-                }
+    Row(Modifier.fillMaxWidth().height(48.dp).background(theme.surfaceColor)) {
+        @Composable
+        fun Action(icon: ImageVector, label: Int, action: () -> Unit) {
+            Box(Modifier.weight(1f).fillMaxHeight().clickable(onClick = action), contentAlignment = Alignment.Center) {
+                Icon(icon, stringResource(label), tint = theme.onSurface, modifier = Modifier.size(21.dp))
             }
         }
-        BottomIconButton(Icons.Rounded.Close, theme.onSurfaceVariant, true, onClearSelection, Modifier.weight(1f))
+        Action(Icons.Rounded.Check, R.string.fm_select_all, onSelectAll)
+        Action(Icons.Rounded.Swipe, R.string.fm_invert_selection, onInvertSelection)
+        Action(Icons.Rounded.Close, R.string.fm_clear_selection, onClearSelection)
+        Action(Icons.Rounded.Code, R.string.fm_compare, onCompareSelected)
+        Action(Icons.Filled.Menu, R.string.fm_more, onMenu)
     }
 }
 
@@ -1176,7 +1103,41 @@ private fun BrowserColumn(
                         }
                     }
                 }
-                LazyColumn(Modifier.fillMaxSize(), state = list) {
+                val selected by rememberUpdatedState(pane.selectedPaths)
+                val toggle by rememberUpdatedState(onToggleSelect)
+                val rangeSelection = Modifier.pointerInput(list, entries, isDual) {
+                    // Start on an icon, leaving normal scrolling on the rest of the row.
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        val iconWidth = (if (isDual) 38.dp else 44.dp).toPx()
+                        if (down.position.x > iconWidth) return@awaitEachGesture
+                        val rows = list.layoutInfo.visibleItemsInfo
+                        val start = rows.indexOfFirst { down.position.y >= it.offset && down.position.y < it.offset + it.size }
+                        if (start < 0 || rows[start].key == "__parent__") return@awaitEachGesture
+                        val original = selected
+                        val add = (rows[start].key as? String ?: return@awaitEachGesture) !in original
+                        var last = -1
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed || change.isConsumed || event.changes.size > 1) break
+                            val y = change.position.y
+                            if (last < 0 && kotlin.math.abs(y - down.position.y) < viewConfiguration.touchSlop) continue
+                            change.consume()
+                            val end = rows.indexOfLast { y >= it.offset }.coerceAtLeast(0)
+                            if (last == end) continue
+                            for (index in rows.indices) {
+                                val path = rows[index].key as? String ?: continue
+                                if (path == "__parent__") continue
+                                val before = last >= 0 && index in minOf(start, last)..maxOf(start, last)
+                                val after = index in minOf(start, end)..maxOf(start, end)
+                                if (before != after && (path in original) != add) toggle(path)
+                            }
+                            last = end
+                        }
+                    }
+                }
+                LazyColumn(Modifier.fillMaxSize().then(rangeSelection), state = list) {
                     if ((pane.currentPath != "/" || archive != null) && pane.filterQuery.isBlank()) {
                         item(key = "__parent__") {
                             Row(
@@ -1232,10 +1193,9 @@ private fun MtFileEntryRow(
     val category = remember(entry.name, entry.isDirectory, entry.isSymlink) {
         FileSystemEngine.classifyFile(entry)
     }
-    val rowBg = if (selected) theme.accentColor.copy(alpha = 0.20f) else Color.Transparent
+    val rowBg = if (selected) Color(0xFF0099CC).copy(alpha = 0.28f) else Color.Transparent
     val nameColor = when {
         highlighted -> Color(0xFF34C759)
-        selected -> theme.accentColor
         else -> theme.onSurface
     }
 
@@ -1283,14 +1243,6 @@ private fun MtFileEntryRow(
                                 .clip(RoundedCornerShape(5.dp)),
                         )
                     }
-                }
-            }
-            if (selected) {
-                Box(
-                    Modifier.align(Alignment.BottomEnd).size(17.dp).background(theme.accentColor, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(13.dp))
                 }
             }
         }

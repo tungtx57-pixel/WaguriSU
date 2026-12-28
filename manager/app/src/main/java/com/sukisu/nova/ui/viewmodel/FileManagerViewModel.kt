@@ -23,6 +23,9 @@ import com.sukisu.nova.ui.screen.filemanager.FileEntry
 import com.sukisu.nova.ui.screen.filemanager.FileManagerDialog
 import com.sukisu.nova.ui.screen.filemanager.FileManagerUiState
 import com.sukisu.nova.ui.screen.filemanager.FilePropertiesInfo
+import com.sukisu.nova.ui.screen.filemanager.homeKey
+import com.sukisu.nova.ui.screen.filemanager.defaultHome
+import com.sukisu.nova.ui.screen.filemanager.menuEntries
 import com.sukisu.nova.ui.screen.filemanager.FileSystemEngine
 import com.sukisu.nova.ui.screen.filemanager.HexViewerState
 import com.sukisu.nova.ui.screen.filemanager.ImageViewerState
@@ -120,8 +123,8 @@ class FileManagerViewModel(
                 val pack = ScriptExecutionEngine.detectExpansionPack()
                 Tuple4(root, rSpace, sSpace, pack)
             }
-            val homeDir = loadHomeDirectory()
-            val rightStart = if (hasRoot) "/data/adb" else "/sdcard/Download"
+            val homeDir = loadHomeDirectory(PaneSide.LEFT, hasRoot)
+            val rightStart = loadHomeDirectory(PaneSide.RIGHT, hasRoot)
             _uiState.update {
                 it.copy(
                     isRootEnabled = hasRoot,
@@ -215,17 +218,23 @@ class FileManagerViewModel(
         }
     }
 
-    private fun loadHomeDirectory(): String =
-        FileSystemEngine.normalizePath(prefs.getString(KEY_HOME_DIR, "/sdcard") ?: "/sdcard")
+    private fun loadHomeDirectory(side: PaneSide, root: Boolean): String {
+        val fallback = side.defaultHome(root)
+        return FileSystemEngine.normalizePath(prefs.getString(side.homeKey, fallback) ?: fallback)
+    }
 
-    fun setHomeDirectory(path: String = _uiState.value.activePaneState.currentPath) {
-        val clean = FileSystemEngine.normalizePath(path)
-        prefs.edit().putString(KEY_HOME_DIR, clean).apply()
-        showToast(ksuApp.getString(R.string.fm_home_set_ok, clean))
+    fun setHomeDirectory() {
+        val active = _uiState.value.activePaneState
+        if (active.archive != null) return
+        val clean = FileSystemEngine.normalizePath(active.currentPath)
+        prefs.edit().putString(active.side.homeKey, clean).apply()
+        val label = if (active.side == PaneSide.LEFT) R.string.fm_pane_left else R.string.fm_pane_right
+        showToast(ksuApp.getString(R.string.fm_home_set_ok, "${ksuApp.getString(label)} · $clean"))
     }
 
     fun goHome() {
-        loadPane(_uiState.value.activePane, loadHomeDirectory(), pushHistory = true)
+        val state = _uiState.value
+        loadPane(state.activePane, loadHomeDirectory(state.activePane, state.isRootEnabled), pushHistory = true)
     }
 
     fun toggleDualPane() {
@@ -444,7 +453,7 @@ class FileManagerViewModel(
     }
 
     fun setFilter(side: PaneSide, query: String) {
-        updatePane(side) { it.copy(filterQuery = query) }
+        updatePane(side) { it.copy(filterQuery = query).keepVisibleSelection() }
     }
 
     fun setSort(mode: SortMode, ascending: Boolean) {
@@ -461,7 +470,12 @@ class FileManagerViewModel(
 
     fun toggleShowHidden() {
         val side = _uiState.value.activePane
-        updatePane(side) { it.copy(showHidden = !it.showHidden) }
+        updatePane(side) { it.copy(showHidden = !it.showHidden).keepVisibleSelection() }
+    }
+
+    private fun PaneState.keepVisibleSelection(): PaneState {
+        if (selectedPaths.isEmpty()) return this
+        return copy(selectedPaths = visibleEntries(this).mapNotNull { it.path.takeIf(selectedPaths::contains) }.toSet())
     }
 
     fun visibleEntries(pane: PaneState): List<FileEntry> {
@@ -542,7 +556,7 @@ class FileManagerViewModel(
 
     fun onEntryLongClick(side: PaneSide, entry: FileEntry) {
         setActivePane(side)
-        _uiState.update { it.copy(activeDialog = FileManagerDialog.ItemMenu(entry)) }
+        _uiState.update { it.copy(activeDialog = FileManagerDialog.ItemMenu(it.activePaneState.menuEntries(entry))) }
     }
 
     fun openDialog(dialog: FileManagerDialog) {
@@ -638,7 +652,7 @@ class FileManagerViewModel(
                 FileSystemEngine.copyItems(entries.map { it.path }, dstPane.currentPath, useRoot)
             }
             res.onSuccess {
-                _uiState.update { st -> st.copy(highlightedPaths = st.highlightedPaths + destTargets) }
+                _uiState.update { st -> st.copy(highlightedPaths = destTargets) }
                 showToast(ksuApp.getString(R.string.fm_op_success))
                 clearSelection(srcPane.side)
                 refreshBoth()
@@ -661,7 +675,7 @@ class FileManagerViewModel(
                 FileSystemEngine.moveItems(entries.map { it.path }, dstPane.currentPath, useRoot)
             }
             res.onSuccess {
-                _uiState.update { st -> st.copy(highlightedPaths = st.highlightedPaths + destTargets) }
+                _uiState.update { st -> st.copy(highlightedPaths = destTargets) }
                 showToast(ksuApp.getString(R.string.fm_op_success))
                 clearSelection(srcPane.side)
                 refreshBoth()
@@ -771,18 +785,18 @@ class FileManagerViewModel(
         }
     }
 
-    fun openPermissionsDialog(entries: List<FileEntry>) {
+    fun openPermissionsDialog(entries: List<FileEntry>, ownership: Boolean) {
         if (entries.isEmpty()) return
         val useRoot = _uiState.value.isRootEnabled
-        _uiState.update { it.copy(activeDialog = FileManagerDialog.Permissions(entries)) }
-        if (useRoot && entries.size == 1) {
+        _uiState.update { it.copy(activeDialog = FileManagerDialog.Permissions(entries, ownership)) }
+        if (ownership && useRoot && entries.size == 1) {
             viewModelScope.launch {
                 val ctx = withContext(Dispatchers.IO) {
                     FileSystemEngine.getSelinuxContext(entries.first().path, true)
                 }
                 _uiState.update { state ->
                     val cur = state.activeDialog as? FileManagerDialog.Permissions ?: return@update state
-                    state.copy(activeDialog = cur.copy(selinuxContext = ctx))
+                    if (cur.entries != entries) state else state.copy(activeDialog = cur.copy(selinuxContext = ctx))
                 }
             }
         }
@@ -1463,6 +1477,29 @@ class FileManagerViewModel(
             }
         } else {
             openWithSystem(context, stagedFile)
+        }
+    }
+
+    fun shareEntries(context: Context, entries: List<FileEntry>) {
+        if (entries.size == 1) return openSystemOrShare(context, entries.single(), share = true)
+        if (entries.isEmpty() || entries.any { it.isDirectory || it.isArchiveEntry }) return
+        dismissDialog()
+        val root = _uiState.value.isRootEnabled
+        runBusy(ksuApp.getString(R.string.fm_share)) {
+            runCatching {
+                val uris = withContext(Dispatchers.IO) {
+                    entries.mapTo(ArrayList<Uri>()) { entry ->
+                        val file = FileSystemEngine.stageToCache(entry.path, root, "fm_share").getOrThrow()
+                        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                    }
+                }
+                val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                    type = "*/*"
+                    putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.onFailure { showToast(ksuApp.getString(R.string.fm_op_failed, it.message ?: "share")) }
         }
     }
 
@@ -2248,7 +2285,6 @@ class FileManagerViewModel(
     companion object {
         private const val PREFS_NAME = "wagurisu_fm_prefs"
         private const val KEY_BOOKMARKS = "custom_bookmarks"
-        private const val KEY_HOME_DIR = "home_dir"
         private const val KEY_SCRIPT_ENV_MODE = "script_env_mode"
         private const val KEY_SCRIPT_EXEC_ROOT = "script_exec_root"
         private const val KEY_TERM_FONT_SIZE = "term_font_size_sp"

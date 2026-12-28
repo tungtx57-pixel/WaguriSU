@@ -2115,7 +2115,7 @@
     <string name="fm_perm_owner">Owner</string>
     <string name="fm_perm_group">Group</string>
     <string name="fm_perm_others">Others</string>
-    <string name="fm_perm_special">Special</string>
+    <string name="fm_perm_special">Special Permissions</string>
     <string name="fm_perm_read">Read</string>
     <string name="fm_perm_write">Write</string>
     <string name="fm_perm_exec">Exec</string>
@@ -2124,6 +2124,12 @@
     <string name="fm_perm_gid">GID</string>
     <string name="fm_perm_recursive">Apply recursively</string>
     <string name="fm_perm_selinux">SELinux context</string>
+    <string name="fm_parent">Parent</string>
+    <string name="fm_type_file">File</string>
+    <string name="fm_type_folder">Directory</string>
+    <string name="fm_type_link">Symlink</string>
+    <string name="fm_modify">MODIFY</string>
+    <string name="fm_checksum">Checksum</string>
     <string name="fm_properties">Properties</string>
     <string name="fm_prop_path">Path</string>
     <string name="fm_prop_type">Type</string>

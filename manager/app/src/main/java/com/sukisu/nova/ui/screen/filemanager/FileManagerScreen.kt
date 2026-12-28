@@ -203,34 +203,7 @@ fun FileManagerScreen() {
                     onSelectAll = { viewModel.selectAll(state.activePane) },
                     onInvertSelection = { viewModel.invertSelection(state.activePane) },
                     onClearSelection = { viewModel.clearSelection(state.activePane) },
-                    onCopyToOther = { viewModel.openCopyMoveConfirm(isMove = false) },
-                    onMoveToOther = { viewModel.openCopyMoveConfirm(isMove = true) },
-                    onDeleteSelected = {
-                        val sel = viewModel.selectedOrSingleEntries()
-                        if (sel.isNotEmpty()) viewModel.openDialog(FileManagerDialog.DeleteConfirm(sel))
-                    },
-                    onRenameOrBatch = {
-                        val sel = viewModel.selectedOrSingleEntries()
-                        when {
-                            sel.size == 1 -> viewModel.openDialog(FileManagerDialog.Rename(sel.first()))
-                            sel.size > 1 -> viewModel.openDialog(FileManagerDialog.BatchRename(sel))
-                        }
-                    },
-                    onPermissionsSelected = {
-                        val sel = viewModel.selectedOrSingleEntries()
-                        if (sel.isNotEmpty()) viewModel.openPermissionsDialog(sel)
-                    },
-                    onCompressSelected = {
-                        val sel = viewModel.selectedOrSingleEntries()
-                        if (sel.isNotEmpty()) {
-                            val defaultName = if (sel.size == 1) sel.first().name.substringBeforeLast('.') else "archive"
-                            viewModel.openDialog(FileManagerDialog.Compress(sel, defaultName.ifBlank { "archive" }))
-                        }
-                    },
                     onCompareSelected = viewModel::compareSelectedFiles,
-                    onPropertiesSelected = {
-                        viewModel.selectedOrSingleEntries().firstOrNull()?.let(viewModel::openProperties)
-                    },
                     onNewItemDialog = { kind -> viewModel.openDialog(FileManagerDialog.NewItem(kind)) },
                     onSortDialog = { viewModel.openDialog(FileManagerDialog.SortOptions) },
                     onToggleHidden = viewModel::toggleShowHidden,
@@ -249,7 +222,7 @@ fun FileManagerScreen() {
                 onOpenArchive = { viewModel.openArchiveInPane(state.activePane, it) },
                 onOpenImage = viewModel::openImageViewer,
                 onOpenSystem = { viewModel.openSystemOrShare(context, it, share = false) },
-                onShare = { viewModel.openSystemOrShare(context, it, share = true) },
+                onShare = { viewModel.shareEntries(context, it) },
                 onExtractHere = viewModel::extractHere,
                 onFlashModule = { entry ->
                     viewModel.stageAndFlashModule(entry) { uri ->
@@ -263,13 +236,16 @@ fun FileManagerScreen() {
                 onOpenScriptAction = viewModel::openScriptActionDialog,
                 onUpdateScriptPrefs = viewModel::updateScriptDialogPrefs,
                 onExecuteScript = viewModel::executeScript,
-                onOpenCopyConfirm = { entry -> viewModel.openCopyMoveConfirm(listOf(entry), isMove = false) },
-                onOpenMoveConfirm = { entry -> viewModel.openCopyMoveConfirm(listOf(entry), isMove = true) },
+                onOpenCopyConfirm = { entries -> viewModel.openCopyMoveConfirm(entries, isMove = false) },
+                onOpenMoveConfirm = { entries -> viewModel.openCopyMoveConfirm(entries, isMove = true) },
                 onConfirmCopyMove = { entries, isMove ->
                     if (isMove) viewModel.moveToOpposite(entries) else viewModel.copyToOpposite(entries)
                 },
                 onOpenAs = { entry -> viewModel.openDialog(FileManagerDialog.OpenAs(entry)) },
-                onOpenRename = { viewModel.openDialog(FileManagerDialog.Rename(it)) },
+                onOpenRename = { entries ->
+                    viewModel.openDialog(if (entries.size == 1) FileManagerDialog.Rename(entries.single())
+                        else FileManagerDialog.BatchRename(entries))
+                },
                 onConfirmRename = viewModel::renameEntry,
                 onConfirmBatchRename = viewModel::batchRename,
                 onConfirmNewItem = viewModel::createNewItem,
