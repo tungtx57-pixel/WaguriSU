@@ -155,7 +155,7 @@ fun FileManagerScreen() {
                     isLoading = state.installedAppsLoading,
                     theme = theme,
                     topPadding = topPadding,
-                    onRefresh = viewModel::openInstalledApps,
+                    onRefresh = { viewModel.openInstalledApps(forceRefresh = true) },
                     onSelectApp = viewModel::openInstalledAppDetail,
                     onClose = viewModel::closeInstalledApps,
                 )
@@ -182,7 +182,7 @@ fun FileManagerScreen() {
                     onSetAsHome = { viewModel.setHomeDirectory() },
                     onGoHome = viewModel::goHome,
                     onOpenSearch = { viewModel.openDialog(FileManagerDialog.Search()) },
-                    onOpenInstalledApps = viewModel::openInstalledApps,
+                    onOpenInstalledApps = { viewModel.openInstalledApps(forceRefresh = false) },
                     onOpenTextEditorBlank = viewModel::openTextEditorBlank,
                     onOpenTerminalSimulator = {
                         val target = state.activePaneState.let { p ->

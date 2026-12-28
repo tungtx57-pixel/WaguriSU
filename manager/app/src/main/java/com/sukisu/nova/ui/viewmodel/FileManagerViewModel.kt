@@ -1552,11 +1552,11 @@ class FileManagerViewModel : ViewModel() {
         return defaults + loadCustomBookmarks()
     }
 
-    fun openInstalledApps() {
+    fun openInstalledApps(forceRefresh: Boolean = false) {
         _uiState.update { it.copy(showInstalledApps = true, installedAppsLoading = true, showDrawer = false) }
         viewModelScope.launch {
             val apps = withContext(Dispatchers.IO) {
-                ApkInspector.listInstalledApps(ksuApp, includeSystem = true)
+                ApkInspector.listInstalledApps(ksuApp, includeSystem = true, forceRefresh = forceRefresh)
             }
             _uiState.update {
                 it.copy(installedApps = apps, installedAppsLoading = false)
@@ -1603,7 +1603,7 @@ class FileManagerViewModel : ViewModel() {
         }
         viewModelScope.launch {
             val apps = withContext(Dispatchers.IO) {
-                ApkInspector.listInstalledApps(ksuApp, includeSystem)
+                ApkInspector.listInstalledApps(ksuApp, includeSystem, forceRefresh = false)
             }
             _uiState.update { state ->
                 if (state.activeDialog !is FileManagerDialog.AppExtractor) return@update state
