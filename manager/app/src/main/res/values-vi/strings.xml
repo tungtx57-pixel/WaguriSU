@@ -548,7 +548,7 @@
     <string name="fm_perm_owner">Chủ sở hữu</string>
     <string name="fm_perm_group">Nhóm</string>
     <string name="fm_perm_others">Khác</string>
-    <string name="fm_perm_special">Đặc biệt</string>
+    <string name="fm_perm_special">Quyền đặc biệt</string>
     <string name="fm_perm_read">Đọc</string>
     <string name="fm_perm_write">Ghi</string>
     <string name="fm_perm_exec">Chạy</string>
@@ -557,6 +557,12 @@
     <string name="fm_perm_gid">GID</string>
     <string name="fm_perm_recursive">Áp dụng đệ quy</string>
     <string name="fm_perm_selinux">Ngữ cảnh SELinux</string>
+    <string name="fm_parent">Thư mục cha</string>
+    <string name="fm_type_file">Tệp</string>
+    <string name="fm_type_folder">Thư mục</string>
+    <string name="fm_type_link">Liên kết</string>
+    <string name="fm_modify">SỬA</string>
+    <string name="fm_checksum">Mã băm</string>
     <string name="fm_properties">Thuộc tính</string>
     <string name="fm_prop_path">Đường dẫn</string>
     <string name="fm_prop_type">Loại</string>
@@ -640,7 +646,7 @@
     <string name="fm_add_bookmark">Lưu thư mục hiện tại</string>
     <string name="fm_bookmark_added">Đã lưu dấu trang</string>
     <string name="fm_quick_storage">Truy cập nhanh</string>
-    <string name="fm_extract_apps">Trích xuất APK</string>
+    <string name="fm_extract_apps">Ứng dụng đã cài</string>
     <string name="fm_extract_apps_hint">Tìm tên ứng dụng hoặc gói…</string>
     <string name="fm_extract_app_btn">Trích xuất</string>
     <string name="fm_extract_app_done">Đã trích xuất tới %1$s</string>
@@ -738,4 +744,13 @@
     <string name="fm_term_exit_again">Nhấn lần nữa để thoát terminal</string>
     <string name="fm_term_process_done">[Hoàn tất (mã %1$d) - nhấn Enter hoặc Thoát]</string>
     <string name="fm_term_paste">Dán</string>
+    <string name="terminal_keyboard">Hiện hoặc ẩn bàn phím</string>
+    <string name="terminal_options">Tùy chọn Terminal</string>
+    <string name="terminal_sessions">Các phiên Terminal</string>
+    <string name="terminal_new_session">Phiên mới</string>
+    <string name="terminal_keep_running">Giữ phiên chạy nền</string>
+    <string name="terminal_acquire_lock">Giữ CPU và Wi-Fi hoạt động</string>
+    <string name="terminal_release_lock">Nhả khóa</string>
+    <string name="terminal_stop_pinned">Dừng các phiên nền</string>
+    <string name="terminal_background_failed">Không thể khởi động dịch vụ Terminal</string>
 </resources>

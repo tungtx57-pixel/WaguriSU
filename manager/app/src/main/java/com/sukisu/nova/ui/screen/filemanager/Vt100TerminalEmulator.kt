@@ -31,6 +31,7 @@ internal class Vt100TerminalEmulator(
     initialCols: Int = 56,
     initialRows: Int = 32,
     private val maxScrollback: Int = 2000,
+    private val reply: (String) -> Unit = {},
 ) {
     private companion object {
         const val ATTR_BOLD = 1
@@ -51,7 +52,7 @@ internal class Vt100TerminalEmulator(
         val ANSI_16 = intArrayOf(
             0x2E3436, // 0 black
             0xFF5555, // 1 red
-            0x50FA7B, // 2 green
+            0x9BE693, // 2 green
             0xF1FA8C, // 3 yellow
             0x5EA8FF, // 4 blue
             0xFF79C6, // 5 magenta
@@ -59,7 +60,7 @@ internal class Vt100TerminalEmulator(
             0xDCE3EA, // 7 white
             0x6E7681, // 8 bright black
             0xFF6E6E, // 9 bright red
-            0x69FF94, // 10 bright green
+            0xA6F29B, // 10 bright green
             0xFFFF6E, // 11 bright yellow
             0x79C0FF, // 12 bright blue
             0xFF92DF, // 13 bright magenta
@@ -153,6 +154,25 @@ internal class Vt100TerminalEmulator(
 
     private var cursorRow = 0
     private var cursorCol = 0
+    private var applicationCursor = false
+    private var bracketedPaste = false
+
+    fun cursorKey(key: Char, modifier: Int = 1): String = synchronized(lock) {
+        when {
+            modifier > 1 -> "\u001b[1;$modifier$key"
+            applicationCursor -> "\u001bO$key"
+            else -> "\u001b[$key"
+        }
+    }
+
+    fun paste(text: String): String {
+        val clean = text.filterNot { it == '\u001b' || it in '\u0080'..'\u009f' }
+            .replace("\r\n", "\r").replace('\n', '\r')
+        return if (clean.isNotEmpty() && synchronized(lock) { bracketedPaste }) {
+            "\u001b[200~$clean\u001b[201~"
+        } else clean
+    }
+
     private var cursorVisible = true
     private var wrapPending = false
     private var autoWrap = true
@@ -191,6 +211,8 @@ internal class Vt100TerminalEmulator(
         cursorRow = 0
         cursorCol = 0
         cursorVisible = true
+        applicationCursor = false
+        bracketedPaste = false
         wrapPending = false
         autoWrap = true
         scrollTop = 0
@@ -345,6 +367,24 @@ internal class Vt100TerminalEmulator(
         processBytes(bytes, bytes.size, convertLfToCrlf)
     }
 
+    // The command may leave a hidden cursor, a partial escape or a non-default scroll region.
+    fun finishProcess(message: String) = synchronized(lock) {
+        parseState = ParseState.GROUND
+        pendingByteLen = 0
+        pendingHighSurrogate = '\u0000'
+        cursorVisible = true
+        applicationCursor = false
+        bracketedPaste = false
+        autoWrap = true
+        scrollTop = 0
+        scrollBottom = rows - 1
+        curFg = COLOR_DEFAULT
+        curBg = COLOR_DEFAULT
+        curAttrs = 0
+        val separator = if (cursorCol == 0 && !activeScreen[cursorRow].hasContent()) "\r\n" else "\r\n\r\n"
+        appendText(separator + message, convertLfToCrlf = false)
+    }
+
     private fun processCodePoint(cp: Int, convertLfToCrlf: Boolean) {
         when (parseState) {
             ParseState.GROUND -> handleGround(cp, convertLfToCrlf)
@@ -464,12 +504,36 @@ internal class Vt100TerminalEmulator(
     }
 
     private fun dispatchCsi(rawParams: String, finalChar: Char) {
+        // Replies are input to the foreground program, never printable output.
+        if (finalChar == 'n') {
+            when (rawParams) {
+                "5" -> reply("\u001b[0n")
+                "6", "?6" -> {
+                    val prefix = if (rawParams.startsWith("?")) "?" else ""
+                    reply("\u001b[$prefix${cursorRow + 1};${cursorCol + 1}R")
+                }
+            }
+            return
+        }
+        if (finalChar == 'c') {
+            when (rawParams) {
+                "", "0" -> reply("\u001b[?1;2c")
+                ">", ">0" -> reply("\u001b[>41;320;0c")
+            }
+            return
+        }
+        if (finalChar == 't' && rawParams == "18") {
+            reply("\u001b[8;${rows};${cols}t")
+            return
+        }
         if (rawParams.startsWith("?")) {
             val codes = parseParams(rawParams.substring(1))
             if (finalChar == 'h' || finalChar == 'l') {
                 val enable = finalChar == 'h'
                 for (code in codes) {
                     when (code) {
+                        1 -> applicationCursor = enable
+                        2004 -> bracketedPaste = enable
                         25 -> cursorVisible = enable
                         7 -> autoWrap = enable
                         47, 1047, 1049 -> switchAltScreen(enable, saveRestore = code == 1049)
@@ -753,7 +817,7 @@ internal class Vt100TerminalEmulator(
     }
 
     private fun putCodePoint(cp: Int) {
-        val width = charDisplayWidth(cp)
+        val width = terminalCellWidth(cp)
         if (width == 0) return
 
         if (wrapPending && autoWrap) {
@@ -796,33 +860,6 @@ internal class Vt100TerminalEmulator(
             } else {
                 cursorCol = col + 1
             }
-        }
-    }
-
-    private fun charDisplayWidth(cp: Int): Int {
-        // Combining marks
-        val type = Character.getType(cp)
-        if (type == Character.NON_SPACING_MARK.toInt() ||
-            type == Character.ENCLOSING_MARK.toInt() ||
-            type == Character.FORMAT.toInt()
-        ) {
-            return 0
-        }
-        // Box drawing / geometric symbols / checkmarks remain 1-cell wide.
-        if (cp in 0x2500..0x259F || cp in 0x2700..0x27BF || cp in 0x2600..0x26FF) {
-            return 1
-        }
-        return when {
-            cp in 0x1100..0x115F -> 2
-            cp in 0x2E80..0xA4CF -> 2
-            cp in 0xAC00..0xD7A3 -> 2
-            cp in 0xF900..0xFAFF -> 2
-            cp in 0xFE10..0xFE6F -> 2
-            cp in 0xFF00..0xFF60 -> 2
-            cp in 0xFFE0..0xFFE6 -> 2
-            cp in 0x1F300..0x1FAFF -> 2
-            cp in 0x20000..0x3FFFD -> 2
-            else -> 1
         }
     }
 
@@ -1114,5 +1151,32 @@ internal class Vt100TerminalEmulator(
         }
         for (r in 0..last) appendRow(activeScreen[r])
         sb.toString().trimEnd('\n')
+    }
+}
+
+internal fun terminalCellWidth(cp: Int): Int {
+    // Combining marks
+    val type = Character.getType(cp)
+    if (type == Character.NON_SPACING_MARK.toInt() ||
+        type == Character.ENCLOSING_MARK.toInt() ||
+        type == Character.FORMAT.toInt()
+    ) {
+        return 0
+    }
+    // Box drawing / geometric symbols / checkmarks remain 1-cell wide.
+    if (cp in 0x2500..0x259F || cp in 0x2700..0x27BF || cp in 0x2600..0x26FF) {
+        return 1
+    }
+    return when {
+        cp in 0x1100..0x115F -> 2
+        cp in 0x2E80..0xA4CF -> 2
+        cp in 0xAC00..0xD7A3 -> 2
+        cp in 0xF900..0xFAFF -> 2
+        cp in 0xFE10..0xFE6F -> 2
+        cp in 0xFF00..0xFF60 -> 2
+        cp in 0xFFE0..0xFFE6 -> 2
+        cp in 0x1F300..0x1FAFF -> 2
+        cp in 0x20000..0x3FFFD -> 2
+        else -> 1
     }
 }

@@ -9,17 +9,22 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sukisu.nova.R
-import com.sukisu.nova.ui.LocalUiMode
-import com.sukisu.nova.ui.UiMode
+import com.sukisu.nova.ui.theme.isInDarkTheme
 import com.sukisu.nova.ui.navigation3.LocalNavigator
 import com.sukisu.nova.ui.navigation3.Route
 import com.sukisu.nova.ui.screen.flash.FlashIt
@@ -32,7 +37,6 @@ fun FileManagerScreen() {
     val context = LocalContext.current
     val viewModel = viewModel<FileManagerViewModel>()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    var lastTermBackMs by remember { mutableLongStateOf(0L) }
 
     LaunchedEffect(state.toastMessage) {
         val msg = state.toastMessage ?: return@LaunchedEffect
@@ -48,21 +52,6 @@ fun FileManagerScreen() {
 
     val handleBack: () -> Unit = {
         when {
-            state.scriptRunner?.showPreferences == true -> viewModel.setTerminalPreferencesOpen(false)
-            state.scriptRunner != null -> {
-                val runner = state.scriptRunner!!
-                if (runner.isRunning && state.terminalPrefs.doubleConfirmExit) {
-                    val now = System.currentTimeMillis()
-                    if (now - lastTermBackMs < 2000L) {
-                        viewModel.closeScriptRunner()
-                    } else {
-                        lastTermBackMs = now
-                        Toast.makeText(context, R.string.fm_term_exit_again, Toast.LENGTH_SHORT).show()
-                    }
-                } else {
-                    viewModel.closeScriptRunner()
-                }
-            }
             state.textEditor != null -> viewModel.closeTextEditor()
             state.hexViewer != null -> viewModel.closeHexViewer()
             state.diffViewer != null -> viewModel.closeDiffViewer()
@@ -78,8 +67,7 @@ fun FileManagerScreen() {
     }
 
     BackHandler(
-        enabled = state.scriptRunner != null ||
-            state.textEditor != null ||
+        enabled = state.textEditor != null ||
             state.hexViewer != null ||
             state.diffViewer != null ||
             state.imageViewer != null ||
@@ -94,26 +82,28 @@ fun FileManagerScreen() {
         handleBack()
     }
 
-    val body: @Composable (FileManagerTheme, Dp, Modifier) -> Unit = { theme, topPadding, contentModifier ->
+    val dark = isInDarkTheme()
+    val theme = FileManagerTheme(
+        isDark = dark,
+        accentColor = if (dark) Color(0xFF448AFF) else Color(0xFF1565C0),
+        rootColor = if (dark) Color(0xFFFFAB40) else Color(0xFFA04B00),
+        surfaceColor = if (dark) Color(0xFF303030) else Color.White,
+        dialogColor = if (dark) Color(0xFF424242) else Color.White,
+        cardColor = if (dark) Color(0xFF151515) else Color(0xFFF7F7F7),
+        cardHighColor = if (dark) Color(0xFF383838) else Color(0xFFEEEEEE),
+        borderColor = if (dark) Color(0xFF222222) else Color(0xFFBBBBBB),
+        onSurface = if (dark) Color(0xFFDDDDDD) else Color(0xFF222222),
+        onSurfaceVariant = if (dark) Color(0xFFA9A9A9) else Color(0xFF686868),
+        errorColor = if (dark) Color(0xFFFF665C) else Color(0xFFC62828),
+    )
+    val topPadding = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
+    val contentModifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+    Box(Modifier.fillMaxSize().background(theme.surfaceColor)) {
+        Box(Modifier.fillMaxWidth().height(topPadding).background(theme.cardColor))
+
         ProvideFmMaterialTheme(theme) {
             when {
-                state.scriptRunner != null -> FileManagerScriptRunnerOverlay(
-                    runner = state.scriptRunner!!,
-                    prefs = state.terminalPrefs,
-                    expansionPackLabel = state.expansionPackLabel,
-                    theme = theme,
-                    topPadding = topPadding,
-                    onSendBytes = viewModel::sendTerminalBytes,
-                    onSendText = viewModel::sendTerminalText,
-                    onResizeTerminal = viewModel::resizeTerminal,
-                    onGetPlainText = viewModel::getTerminalPlainText,
-                    onUpdatePrefs = viewModel::updateTerminalPreferences,
-                    onSetPreferencesOpen = viewModel::setTerminalPreferencesOpen,
-                    onStop = viewModel::stopRunningScript,
-                    onRerun = viewModel::rerunScript,
-                    onSaveLog = viewModel::saveScriptOutput,
-                    onClose = viewModel::closeScriptRunner,
-                )
+                state.scriptRunner != null -> MtTerminal(state, viewModel, topPadding, onClose = viewModel::closeScriptRunner)
 
                 state.textEditor != null -> FileManagerTextEditorOverlay(
                     editor = state.textEditor!!,
@@ -160,7 +150,7 @@ fun FileManagerScreen() {
                     onClose = viewModel::closeInstalledApps,
                 )
 
-                else -> FileManagerDualPaneContent(
+                else -> MtBrowser(
                     state = state,
                     theme = theme,
                     visibleEntriesFor = viewModel::visibleEntries,
@@ -173,8 +163,8 @@ fun FileManagerScreen() {
                     onSyncOpposite = viewModel::syncActiveToOpposite,
                     onRemount = viewModel::remount,
                     onRefresh = viewModel::refreshBoth,
-                    onJumpPathDialog = {
-                        viewModel.openDialog(FileManagerDialog.JumpToPath(state.activePaneState.currentPath))
+                    onJumpPathDialog = { path ->
+                        viewModel.openDialog(FileManagerDialog.JumpToPath(path))
                     },
                     onJumpToPath = viewModel::jumpToPath,
                     onOpenBookmarks = { viewModel.openDialog(FileManagerDialog.Bookmarks) },
@@ -188,15 +178,16 @@ fun FileManagerScreen() {
                         val target = state.activePaneState.let { p ->
                             p.archive?.let { FileSystemEngine.parentOf(it.archivePath) } ?: p.currentPath
                         }
-                        viewModel.openTerminalSimulator(initialDir = target, asRoot = state.isRootEnabled)
+                        viewModel.closeDrawer()
+                        navigator.push(Route.Terminal(target, state.isRootEnabled))
                     },
                     onToggleInlineFilter = viewModel::toggleInlineFilter,
                     onNavigateBack = { viewModel.navigateBack(it) },
-                    onNavigateForward = { viewModel.navigateForward(it) },
+                    onNavigateHistory = { side, offset -> viewModel.navigateHistory(side, offset) },
                     onNavigateUp = { viewModel.navigateUp(it) },
                     onExitArchive = viewModel::exitArchive,
-                    onExtractArchiveAll = { archive ->
-                        viewModel.extractArchiveEntries(archive, null, state.oppositePaneState.currentPath)
+                    onExtractArchiveAll = { archive, destination ->
+                        viewModel.extractArchiveEntries(archive, null, destination)
                     },
                     onFlashArchiveModule = { archive ->
                         navigator.push(Route.Flash(FlashIt.FlashModules(listOf(Uri.fromFile(File(archive.stagedFilePath))))))
@@ -212,34 +203,7 @@ fun FileManagerScreen() {
                     onSelectAll = { viewModel.selectAll(state.activePane) },
                     onInvertSelection = { viewModel.invertSelection(state.activePane) },
                     onClearSelection = { viewModel.clearSelection(state.activePane) },
-                    onCopyToOther = { viewModel.openCopyMoveConfirm(isMove = false) },
-                    onMoveToOther = { viewModel.openCopyMoveConfirm(isMove = true) },
-                    onDeleteSelected = {
-                        val sel = viewModel.selectedOrSingleEntries()
-                        if (sel.isNotEmpty()) viewModel.openDialog(FileManagerDialog.DeleteConfirm(sel))
-                    },
-                    onRenameOrBatch = {
-                        val sel = viewModel.selectedOrSingleEntries()
-                        when {
-                            sel.size == 1 -> viewModel.openDialog(FileManagerDialog.Rename(sel.first()))
-                            sel.size > 1 -> viewModel.openDialog(FileManagerDialog.BatchRename(sel))
-                        }
-                    },
-                    onPermissionsSelected = {
-                        val sel = viewModel.selectedOrSingleEntries()
-                        if (sel.isNotEmpty()) viewModel.openPermissionsDialog(sel)
-                    },
-                    onCompressSelected = {
-                        val sel = viewModel.selectedOrSingleEntries()
-                        if (sel.isNotEmpty()) {
-                            val defaultName = if (sel.size == 1) sel.first().name.substringBeforeLast('.') else "archive"
-                            viewModel.openDialog(FileManagerDialog.Compress(sel, defaultName.ifBlank { "archive" }))
-                        }
-                    },
                     onCompareSelected = viewModel::compareSelectedFiles,
-                    onPropertiesSelected = {
-                        viewModel.selectedOrSingleEntries().firstOrNull()?.let(viewModel::openProperties)
-                    },
                     onNewItemDialog = { kind -> viewModel.openDialog(FileManagerDialog.NewItem(kind)) },
                     onSortDialog = { viewModel.openDialog(FileManagerDialog.SortOptions) },
                     onToggleHidden = viewModel::toggleShowHidden,
@@ -258,7 +222,7 @@ fun FileManagerScreen() {
                 onOpenArchive = { viewModel.openArchiveInPane(state.activePane, it) },
                 onOpenImage = viewModel::openImageViewer,
                 onOpenSystem = { viewModel.openSystemOrShare(context, it, share = false) },
-                onShare = { viewModel.openSystemOrShare(context, it, share = true) },
+                onShare = { viewModel.shareEntries(context, it) },
                 onExtractHere = viewModel::extractHere,
                 onFlashModule = { entry ->
                     viewModel.stageAndFlashModule(entry) { uri ->
@@ -266,21 +230,22 @@ fun FileManagerScreen() {
                     }
                 },
                 onRunInTerminal = { entry ->
-                    viewModel.openTerminalSimulator(
-                        initialDir = FileSystemEngine.parentOf(entry.path),
-                        asRoot = state.isRootEnabled,
-                    )
+                    viewModel.dismissDialog()
+                    navigator.push(Route.Terminal(FileSystemEngine.parentOf(entry.path), state.isRootEnabled))
                 },
                 onOpenScriptAction = viewModel::openScriptActionDialog,
                 onUpdateScriptPrefs = viewModel::updateScriptDialogPrefs,
                 onExecuteScript = viewModel::executeScript,
-                onOpenCopyConfirm = { entry -> viewModel.openCopyMoveConfirm(listOf(entry), isMove = false) },
-                onOpenMoveConfirm = { entry -> viewModel.openCopyMoveConfirm(listOf(entry), isMove = true) },
+                onOpenCopyConfirm = { entries -> viewModel.openCopyMoveConfirm(entries, isMove = false) },
+                onOpenMoveConfirm = { entries -> viewModel.openCopyMoveConfirm(entries, isMove = true) },
                 onConfirmCopyMove = { entries, isMove ->
                     if (isMove) viewModel.moveToOpposite(entries) else viewModel.copyToOpposite(entries)
                 },
                 onOpenAs = { entry -> viewModel.openDialog(FileManagerDialog.OpenAs(entry)) },
-                onOpenRename = { viewModel.openDialog(FileManagerDialog.Rename(it)) },
+                onOpenRename = { entries ->
+                    viewModel.openDialog(if (entries.size == 1) FileManagerDialog.Rename(entries.single())
+                        else FileManagerDialog.BatchRename(entries))
+                },
                 onConfirmRename = viewModel::renameEntry,
                 onConfirmBatchRename = viewModel::batchRename,
                 onConfirmNewItem = viewModel::createNewItem,
@@ -311,26 +276,5 @@ fun FileManagerScreen() {
                 },
             )
         }
-    }
-
-    when (LocalUiMode.current) {
-        UiMode.KaoriosMiuix -> FileManagerKaoriosMiuix(
-            state = state,
-            onBack = { navigator.pop() },
-            onRefresh = viewModel::refreshBoth,
-            content = body,
-        )
-        UiMode.Miuix -> FileManagerMiuix(
-            state = state,
-            onBack = { navigator.pop() },
-            onRefresh = viewModel::refreshBoth,
-            content = body,
-        )
-        UiMode.Material -> FileManagerMaterial(
-            state = state,
-            onBack = { navigator.pop() },
-            onRefresh = viewModel::refreshBoth,
-            content = body,
-        )
     }
 }

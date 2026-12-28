@@ -3,7 +3,6 @@ package com.sukisu.nova.ui.screen.filemanager
 import android.content.pm.ApplicationInfo
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.Dp
 
 enum class PaneSide {
     LEFT,
@@ -55,6 +54,8 @@ data class FileEntry(
     val octalMode: String = "0000",
     val uid: Int = 0,
     val gid: Int = 0,
+    val ownerName: String = "",
+    val groupName: String = "",
     val isArchiveEntry: Boolean = false,
     val archiveEntryPath: String? = null,
     val compressedSize: Long = 0L,
@@ -85,6 +86,7 @@ data class PaneState(
     val backStack: List<String> = emptyList(),
     val forwardStack: List<String> = emptyList(),
     val archive: ArchiveSession? = null,
+    val initialSide: PaneSide = side,
 )
 
 @Immutable
@@ -307,6 +309,7 @@ data class ScriptRunnerState(
     val rcMode: RcRunMode = RcRunMode.AUTO,
     val resolvedModeLabel: String = "",
     val isInteractiveShell: Boolean = false,
+    val pinned: Boolean = false,
     val isPty: Boolean = false,
     val terminalRows: List<androidx.compose.ui.text.AnnotatedString> = emptyList(),
     val scrollbackCount: Int = 0,
@@ -322,7 +325,7 @@ data class ScriptRunnerState(
 )
 
 sealed interface FileManagerDialog {
-    data class ItemMenu(val entry: FileEntry) : FileManagerDialog
+    data class ItemMenu(val entries: List<FileEntry>) : FileManagerDialog
     data class Rename(val entry: FileEntry) : FileManagerDialog
     data class BatchRename(val entries: List<FileEntry>) : FileManagerDialog
     data class NewItem(val kind: NewItemKind) : FileManagerDialog
@@ -333,7 +336,7 @@ sealed interface FileManagerDialog {
         val isMove: Boolean,
     ) : FileManagerDialog
     data class JumpToPath(val initialPath: String) : FileManagerDialog
-    data class Permissions(val entries: List<FileEntry>, val selinuxContext: String = "") : FileManagerDialog
+    data class Permissions(val entries: List<FileEntry>, val ownership: Boolean, val selinuxContext: String = "") : FileManagerDialog
     data class Properties(val info: FilePropertiesInfo) : FileManagerDialog
     data class Compress(val entries: List<FileEntry>, val defaultName: String) : FileManagerDialog
     data class Search(
@@ -400,8 +403,6 @@ data class FileManagerUiState(
 
 @Immutable
 data class FileManagerTheme(
-    val isKaorios: Boolean,
-    val isMaterial: Boolean,
     val isDark: Boolean,
     val accentColor: Color,
     val rootColor: Color,
@@ -413,5 +414,4 @@ data class FileManagerTheme(
     val onSurface: Color,
     val onSurfaceVariant: Color,
     val errorColor: Color,
-    val cornerRadius: Dp,
 )

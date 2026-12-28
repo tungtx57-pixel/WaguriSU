@@ -596,7 +596,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
-                                entry<Route.Terminal>(swipeDismiss = swipeDismiss) { key -> TerminalScreen(key.initialDir) }
+                                entry<Route.Terminal>(swipeDismiss = swipeDismiss) { key -> TerminalScreen(key.initialDir, key.asRoot) }
                                 entry<Route.FileManager>(swipeDismiss = swipeDismiss) { FileManagerScreen() }
                         }
                     }

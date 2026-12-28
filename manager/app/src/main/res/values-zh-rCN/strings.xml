@@ -2064,7 +2064,7 @@
     <string name="fm_perm_owner">所有者</string>
     <string name="fm_perm_group">用户组</string>
     <string name="fm_perm_others">其他</string>
-    <string name="fm_perm_special">特殊</string>
+    <string name="fm_perm_special">特殊权限</string>
     <string name="fm_perm_read">读</string>
     <string name="fm_perm_write">写</string>
     <string name="fm_perm_exec">执行</string>
@@ -2073,6 +2073,12 @@
     <string name="fm_perm_gid">GID</string>
     <string name="fm_perm_recursive">递归应用</string>
     <string name="fm_perm_selinux">SELinux 上下文</string>
+    <string name="fm_parent">上级目录</string>
+    <string name="fm_type_file">文件</string>
+    <string name="fm_type_folder">目录</string>
+    <string name="fm_type_link">符号链接</string>
+    <string name="fm_modify">修改</string>
+    <string name="fm_checksum">校验和</string>
     <string name="fm_properties">属性</string>
     <string name="fm_prop_path">路径</string>
     <string name="fm_prop_type">类型</string>
@@ -2156,7 +2162,7 @@
     <string name="fm_add_bookmark">添加当前目录</string>
     <string name="fm_bookmark_added">已添加书签</string>
     <string name="fm_quick_storage">快捷存储</string>
-    <string name="fm_extract_apps">提取 APK</string>
+    <string name="fm_extract_apps">已安装应用</string>
     <string name="fm_extract_apps_hint">搜索应用名或包名…</string>
     <string name="fm_extract_app_btn">提取</string>
     <string name="fm_extract_app_done">已提取至 %1$s</string>
@@ -2254,4 +2260,13 @@
     <string name="fm_term_exit_again">再按一次退出终端</string>
     <string name="fm_term_process_done">[进程已结束 (退出码 %1$d) - 按 Enter 或退出]</string>
     <string name="fm_term_paste">粘贴</string>
+    <string name="terminal_keyboard">显示或隐藏键盘</string>
+    <string name="terminal_options">终端选项</string>
+    <string name="terminal_sessions">终端会话</string>
+    <string name="terminal_new_session">新建会话</string>
+    <string name="terminal_keep_running">保持会话在后台运行</string>
+    <string name="terminal_acquire_lock">保持 CPU 和 Wi-Fi 唤醒</string>
+    <string name="terminal_release_lock">释放锁</string>
+    <string name="terminal_stop_pinned">停止后台会话</string>
+    <string name="terminal_background_failed">无法启动终端服务</string>
 </resources>

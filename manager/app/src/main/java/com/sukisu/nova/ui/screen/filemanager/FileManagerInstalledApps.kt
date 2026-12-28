@@ -100,17 +100,12 @@ internal fun FileManagerInstalledAppsOverlay(
     }
 
     val bottomInsets = WindowInsets.navigationBars.union(WindowInsets.captionBar)
-    val overlayBackground = if (theme.surfaceColor == Color.Transparent) {
-        if (theme.isDark) Color.Black.copy(alpha = 0.62f) else Color.White.copy(alpha = 0.78f)
-    } else {
-        theme.surfaceColor
-    }
-
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(overlayBackground)
+            .background(theme.cardColor)
             .padding(top = topPadding)
+            .background(theme.surfaceColor)
             .windowInsetsPadding(bottomInsets),
     ) {
         // MT Installed Apps Header
@@ -169,7 +164,7 @@ internal fun FileManagerInstalledAppsOverlay(
                 Text(
                     text = stringResource(R.string.fm_extract_apps),
                     color = theme.onSurface,
-                    fontSize = 17.sp,
+                    fontSize = 19.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f),
                 )
@@ -203,8 +198,8 @@ internal fun FileManagerInstalledAppsOverlay(
                 .background(theme.cardColor),
         ) {
             listOf(
-                0 to "${stringResource(R.string.fm_apps_user_tab)} (${userApps.size})",
-                1 to "${stringResource(R.string.fm_apps_system_tab)} (${systemApps.size})",
+                0 to stringResource(R.string.fm_apps_user_tab),
+                1 to stringResource(R.string.fm_apps_system_tab),
             ).forEach { (idx, label) ->
                 val active = selectedTab == idx
                 Column(
@@ -215,8 +210,8 @@ internal fun FileManagerInstalledAppsOverlay(
                 ) {
                     Text(
                         text = label,
-                        color = if (active) theme.accentColor else theme.onSurfaceVariant,
-                        fontSize = 12.5.sp,
+                        color = if (active) theme.onSurface else theme.onSurfaceVariant,
+                        fontSize = 14.sp,
                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                         maxLines = 1,
                         modifier = Modifier.padding(vertical = 10.dp),
@@ -242,7 +237,6 @@ internal fun FileManagerInstalledAppsOverlay(
             else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
                 items(displayed, key = { "${it.packageName}:${it.uid}" }) { app ->
                     InstalledAppRow(app = app, theme = theme, onClick = { onSelectApp(app) })
-                    HorizontalDivider(thickness = 0.4.dp, color = theme.borderColor.copy(alpha = 0.5f))
                 }
             }
         }
@@ -301,56 +295,24 @@ private fun InstalledAppRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 5.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(theme.dialogColor)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        InstalledAppIcon(app = app, size = 40.dp)
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = app.appName,
-                color = theme.onSurface,
-                fontSize = 14.5.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = app.packageName,
-                color = theme.onSurfaceVariant,
-                fontSize = 11.5.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                val rawVersion = app.versionName.ifBlank { app.versionCode.toString() }
-                val displayVersion = "v${rawVersion.trimStart('v', 'V')}"
-                Text(
-                    text = "$displayVersion · ${FileSystemEngine.formatShortSize(app.apkSize)}",
-                    color = theme.onSurfaceVariant.copy(alpha = 0.85f),
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 1,
-                )
-                if (app.splitSize > 0L) {
-                    Text(
-                        text = "SPLIT+${FileSystemEngine.formatShortSize(app.splitSize)}",
-                        color = theme.accentColor,
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = FontFamily.Monospace,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(theme.accentColor.copy(alpha = if (theme.isDark) 0.24f else 0.16f))
-                            .border(0.5.dp, theme.accentColor.copy(alpha = 0.45f), RoundedCornerShape(4.dp))
-                            .padding(horizontal = 4.dp, vertical = 1.dp),
-                    )
-                }
-            }
+        InstalledAppIcon(app = app, size = 48.dp)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(app.appName, color = theme.onSurface, fontSize = 16.sp, lineHeight = 19.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val version = app.versionName.ifBlank { app.versionCode.toString() }
+            val size = FileSystemEngine.formatShortSize(app.apkSize + app.splitSize)
+            Text("$version   $size", color = theme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 16.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(app.packageName, color = theme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 15.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -375,9 +337,9 @@ internal fun FmInstalledAppDetailDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                InstalledAppIcon(app = app, size = 36.dp)
+                InstalledAppIcon(app = app, size = 48.dp)
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(app.appName, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(app.appName, fontSize = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(app.packageName, fontSize = 11.sp, color = theme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }

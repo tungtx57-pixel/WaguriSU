@@ -1894,7 +1894,7 @@
     <string name="fm_perm_owner">擁有者</string>
     <string name="fm_perm_group">群組</string>
     <string name="fm_perm_others">其他</string>
-    <string name="fm_perm_special">特殊</string>
+    <string name="fm_perm_special">特殊權限</string>
     <string name="fm_perm_read">讀</string>
     <string name="fm_perm_write">寫</string>
     <string name="fm_perm_exec">執行</string>
@@ -1903,6 +1903,12 @@
     <string name="fm_perm_gid">GID</string>
     <string name="fm_perm_recursive">遞迴套用</string>
     <string name="fm_perm_selinux">SELinux 環境</string>
+    <string name="fm_parent">上層目錄</string>
+    <string name="fm_type_file">檔案</string>
+    <string name="fm_type_folder">目錄</string>
+    <string name="fm_type_link">符號連結</string>
+    <string name="fm_modify">修改</string>
+    <string name="fm_checksum">校驗碼</string>
     <string name="fm_properties">內容</string>
     <string name="fm_prop_path">路徑</string>
     <string name="fm_prop_type">類型</string>
@@ -1986,7 +1992,7 @@
     <string name="fm_add_bookmark">加入目前目錄</string>
     <string name="fm_bookmark_added">已新增書籤</string>
     <string name="fm_quick_storage">快速儲存</string>
-    <string name="fm_extract_apps">提取 APK</string>
+    <string name="fm_extract_apps">已安裝應用程式</string>
     <string name="fm_extract_apps_hint">搜尋應用名或套件名…</string>
     <string name="fm_extract_app_btn">提取</string>
     <string name="fm_extract_app_done">已提取至 %1$s</string>
@@ -2084,4 +2090,13 @@
     <string name="fm_term_exit_again">再按一次結束終端機</string>
     <string name="fm_term_process_done">[程序已結束 (結束碼 %1$d) - 按 Enter 或結束]</string>
     <string name="fm_term_paste">貼上</string>
+    <string name="terminal_keyboard">顯示或隱藏鍵盤</string>
+    <string name="terminal_options">終端機選項</string>
+    <string name="terminal_sessions">終端機工作階段</string>
+    <string name="terminal_new_session">新增工作階段</string>
+    <string name="terminal_keep_running">讓工作階段在背景執行</string>
+    <string name="terminal_acquire_lock">保持 CPU 和 Wi-Fi 喚醒</string>
+    <string name="terminal_release_lock">釋放鎖定</string>
+    <string name="terminal_stop_pinned">停止背景工作階段</string>
+    <string name="terminal_background_failed">無法啟動終端機服務</string>
 </resources>

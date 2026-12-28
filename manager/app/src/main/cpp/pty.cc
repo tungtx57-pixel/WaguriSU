@@ -1,3 +1,4 @@
+#include <cstdint>
 #include <jni.h>
 
 #include <algorithm>
@@ -240,7 +241,7 @@ Java_com_sukisu_nova_Natives_waitForPtyProcess(
     jint pid
 ) {
     if (pid <= 0) {
-        return -1;
+        return INT32_MIN;
     }
     int status = 0;
     pid_t result;
@@ -249,15 +250,15 @@ Java_com_sukisu_nova_Natives_waitForPtyProcess(
     } while (result < 0 && errno == EINTR);
 
     if (result < 0) {
-        return -1;
+        return INT32_MIN;
     }
     if (WIFEXITED(status)) {
         return static_cast<jint>(WEXITSTATUS(status));
     }
     if (WIFSIGNALED(status)) {
-        return static_cast<jint>(128 + WTERMSIG(status));
+        return static_cast<jint>(-WTERMSIG(status));
     }
-    return -1;
+    return INT32_MIN;
 }
 
 extern "C"

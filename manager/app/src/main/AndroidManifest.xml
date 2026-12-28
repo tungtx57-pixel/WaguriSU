@@ -15,6 +15,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"  android:minSdkVersion="33" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" android:minSdkVersion="28"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" android:minSdkVersion="34" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" android:minSdkVersion="34"/>
 
     <!-- AndroidX needs this permission below API 33; newer versions use the
@@ -288,6 +290,16 @@
             android:isolatedProcess="true"
             android:useAppZygote="true"
             tools:targetApi="S" />
+
+        <service
+            android:name=".ui.screen.terminal.TerminalService"
+            android:exported="false"
+            android:stopWithTask="true"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-selected interactive local terminal sessions with ongoing notification and stop action" />
+        </service>
 
         <service
             android:name=".ui.util.DownloadService"

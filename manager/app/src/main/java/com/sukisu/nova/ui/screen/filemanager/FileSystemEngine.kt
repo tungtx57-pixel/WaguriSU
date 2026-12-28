@@ -187,15 +187,15 @@ internal object FileSystemEngine {
     private fun listDirectoryRoot(path: String): List<FileEntry> {
         val shell = getRootShell(globalMnt = true)
         val quoted = path.shellQuote()
-        val statCmd = "cd $quoted && find . -mindepth 1 -maxdepth 1 -exec stat -c '%F\t%A\t%a\t%u\t%g\t%s\t%Y\t%n' {} + 2>/dev/null"
+        val statCmd = "cd $quoted && find . -mindepth 1 -maxdepth 1 -exec stat -c '%F\t%A\t%a\t%u\t%g\t%s\t%Y\t%U\t%G\t%n' {} + 2>/dev/null"
         val res = shell.newJob().add(statCmd).to(ArrayList<String>(), ArrayList<String>()).exec()
         val entries = mutableListOf<FileEntry>()
         val symlinkPaths = mutableListOf<String>()
 
         if (res.isSuccess && res.out.isNotEmpty()) {
             for (line in res.out) {
-                val parts = line.split('\t', limit = 8)
-                if (parts.size < 8) continue
+                val parts = line.split('\t', limit = 10)
+                if (parts.size < 10) continue
                 val fileType = parts[0].lowercase(Locale.ROOT)
                 val symbolic = parts[1]
                 val octalRaw = parts[2].padStart(4, '0').takeLast(4)
@@ -203,7 +203,7 @@ internal object FileSystemEngine {
                 val gid = parts[4].toIntOrNull() ?: 0
                 val size = parts[5].toLongOrNull() ?: 0L
                 val mtimeSec = parts[6].toLongOrNull() ?: 0L
-                val relName = parts[7].removePrefix("./")
+                val relName = parts[9].removePrefix("./")
                 if (relName.isEmpty() || relName == "." || relName == "..") continue
                 val fullPath = joinPath(path, relName)
                 val isSymlink = fileType.contains("link") || symbolic.startsWith('l')
@@ -220,6 +220,8 @@ internal object FileSystemEngine {
                     octalMode = octalRaw,
                     uid = uid,
                     gid = gid,
+                    ownerName = parts[7],
+                    groupName = parts[8],
                 )
             }
         } else {
@@ -280,36 +282,7 @@ internal object FileSystemEngine {
                 else -> '-'
             },
         )
-        append(if (mode and 0b100_000_000 != 0) 'r' else '-')
-        append(if (mode and 0b010_000_000 != 0) 'w' else '-')
-        append(
-            when {
-                mode and 0x800 != 0 && mode and 0b001_000_000 != 0 -> 's'
-                mode and 0x800 != 0 -> 'S'
-                mode and 0b001_000_000 != 0 -> 'x'
-                else -> '-'
-            },
-        )
-        append(if (mode and 0b000_100_000 != 0) 'r' else '-')
-        append(if (mode and 0b000_010_000 != 0) 'w' else '-')
-        append(
-            when {
-                mode and 0x400 != 0 && mode and 0b000_001_000 != 0 -> 's'
-                mode and 0x400 != 0 -> 'S'
-                mode and 0b000_001_000 != 0 -> 'x'
-                else -> '-'
-            },
-        )
-        append(if (mode and 0b000_000_100 != 0) 'r' else '-')
-        append(if (mode and 0b000_000_010 != 0) 'w' else '-')
-        append(
-            when {
-                mode and 0x200 != 0 && mode and 0b000_000_001 != 0 -> 't'
-                mode and 0x200 != 0 -> 'T'
-                mode and 0b000_000_001 != 0 -> 'x'
-                else -> '-'
-            },
-        )
+        append(permissionText(mode))
     }
 
     fun copyItems(sources: List<String>, destDir: String, useRoot: Boolean): Result<Unit> = runCatching {
@@ -442,7 +415,10 @@ internal object FileSystemEngine {
         recursive: Boolean,
         useRoot: Boolean,
     ): Result<Unit> = runCatching {
-        val cleanOctal = octalMode.trim().filter { it in '0'..'7' }.takeLast(4).padStart(4, '0')
+        val cleanOctal = octalMode.trim()
+        require(cleanOctal.isEmpty() || parseMode(cleanOctal) != null)
+        require(listOf(owner, group).all { it.isEmpty() || (it.toIntOrNull() ?: -1) >= 0 })
+        require(!selinuxContext.trim().startsWith("-"))
         val recFlag = if (recursive) "-R " else ""
         if (useRoot) {
             val shell = getRootShell(globalMnt = true)
@@ -466,6 +442,7 @@ internal object FileSystemEngine {
                 }
             }
         } else {
+            require(!recursive && owner.isEmpty() && group.isEmpty() && selinuxContext.isEmpty())
             val modeInt = cleanOctal.toInt(8)
             for (p in paths) {
                 Os.chmod(p, modeInt)
