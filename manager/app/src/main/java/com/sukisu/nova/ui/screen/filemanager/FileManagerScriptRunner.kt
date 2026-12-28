@@ -12,7 +12,9 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -67,6 +69,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -339,9 +342,13 @@ internal fun FileManagerScriptRunnerOverlay(
         }
     }
 
+    val isRunningNow by rememberUpdatedState(runner.isRunning)
+
     val processTypedChar: (Char) -> Unit = { ch ->
         when {
-            ch == '\n' || ch == '\r' -> onSendBytes(byteArrayOf('\r'.code.toByte()))
+            ch == '\n' || ch == '\r' -> {
+                if (!isRunningNow) onClose() else onSendBytes(byteArrayOf('\r'.code.toByte()))
+            }
             ctrlActive -> {
                 val lower = ch.lowercaseChar()
                 val ctrlByte = when {
@@ -403,11 +410,19 @@ internal fun FileManagerScriptRunnerOverlay(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .pointerInput(prefs.fontSizeSp) {
-                    detectTransformGestures { _, _, zoom, _ ->
-                        if (zoom != 1f) {
-                            onUpdatePrefs { p -> p.copy(fontSizeSp = (p.fontSizeSp * zoom).coerceIn(8f, 24f)) }
-                        }
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        do {
+                            val event = awaitPointerEvent()
+                            if (event.changes.count { it.pressed } >= 2) {
+                                val zoom = event.calculateZoom()
+                                if (zoom != 1f) {
+                                    onUpdatePrefs { p -> p.copy(fontSizeSp = (p.fontSizeSp * zoom).coerceIn(8f, 24f)) }
+                                    event.changes.forEach { it.consume() }
+                                }
+                            }
+                        } while (event.changes.any { it.pressed })
                     }
                 }
                 .clickable(interactionSource = null, indication = null) {
@@ -474,7 +489,7 @@ internal fun FileManagerScriptRunnerOverlay(
                         if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                         when (ev.key) {
                             Key.Enter, Key.NumPadEnter -> {
-                                onSendBytes(byteArrayOf('\r'.code.toByte()))
+                                if (!isRunningNow) onClose() else onSendBytes(byteArrayOf('\r'.code.toByte()))
                                 true
                             }
                             Key.Backspace -> {

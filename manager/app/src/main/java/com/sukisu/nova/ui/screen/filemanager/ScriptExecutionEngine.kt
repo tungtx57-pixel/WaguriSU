@@ -425,6 +425,7 @@ internal object ScriptExecutionEngine {
         envVars: Array<String>,
         rows: Int,
         cols: Int,
+        asRoot: Boolean,
         resolvedModeLabel: String,
         tempFiles: List<String>,
     ): TerminalSessionHandle? {
@@ -440,6 +441,13 @@ internal object ScriptExecutionEngine {
         val inputStream = FileInputStream(fdObj)
         val outputStream = FileOutputStream(fdObj)
         val closed = AtomicBoolean(false)
+        val closePty: () -> Unit = {
+            if (closed.compareAndSet(false, true)) {
+                runCatching { inputStream.close() }
+                runCatching { outputStream.close() }
+                runCatching { pfd.close() }
+            }
+        }
 
         return TerminalSessionHandle(
             inputStream = inputStream,
@@ -456,20 +464,27 @@ internal object ScriptExecutionEngine {
                 runCatching { Natives.waitForPtyProcess(pid) }.getOrDefault(-1)
             },
             killFn = {
+                if (!closed.get()) {
+                    runCatching {
+                        outputStream.write(byteArrayOf(0x03))
+                        outputStream.flush()
+                    }
+                }
+                closePty()
                 runCatching {
-                    // SIGTERM then SIGKILL to process group
                     Natives.killPtyProcess(pid, 15)
                     Thread.sleep(80)
                     Natives.killPtyProcess(pid, 9)
                 }
-            },
-            closeFn = {
-                if (closed.compareAndSet(false, true)) {
-                    runCatching { inputStream.close() }
-                    runCatching { outputStream.close() }
-                    runCatching { pfd.close() }
+                if (asRoot) {
+                    runCatching {
+                        getRootShell(globalMnt = true).newJob()
+                            .add("kill -TERM -$pid $pid 2>/dev/null; sleep 0.08; kill -KILL -$pid $pid 2>/dev/null")
+                            .exec()
+                    }
                 }
             },
+            closeFn = closePty,
         )
     }
 
@@ -617,6 +632,7 @@ internal object ScriptExecutionEngine {
                 envVars = envVars,
                 rows = rows,
                 cols = cols,
+                asRoot = false,
                 resolvedModeLabel = modeLabel,
                 tempFiles = tempFiles,
             )?.let { return@runCatching it }
@@ -629,6 +645,7 @@ internal object ScriptExecutionEngine {
                     envVars = envVars,
                     rows = rows,
                     cols = cols,
+                    asRoot = true,
                     resolvedModeLabel = modeLabel,
                     tempFiles = tempFiles,
                 )
@@ -687,6 +704,7 @@ internal object ScriptExecutionEngine {
                 envVars = envVars,
                 rows = rows,
                 cols = cols,
+                asRoot = false,
                 resolvedModeLabel = "TERM",
                 tempFiles = emptyList(),
             )?.let { return@runCatching it }
@@ -699,6 +717,7 @@ internal object ScriptExecutionEngine {
                     envVars = envVars,
                     rows = rows,
                     cols = cols,
+                    asRoot = true,
                     resolvedModeLabel = "ROOT",
                     tempFiles = emptyList(),
                 )

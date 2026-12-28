@@ -408,7 +408,7 @@ internal fun FileManagerTextEditorOverlay(
                             .background(Color.White.copy(alpha = 0.08f))
                             .clickable {
                                 textState.edit {
-                                    replace(selection.start, selection.end, insert)
+                                    replace(selection.min, selection.max, insert)
                                 }
                                 onContentChange(textState.text.toString())
                             }
