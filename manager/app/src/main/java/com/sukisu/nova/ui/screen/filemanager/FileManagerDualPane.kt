@@ -1,22 +1,27 @@
 package com.sukisu.nova.ui.screen.filemanager
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,7 +33,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Android
@@ -44,20 +54,23 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Swipe
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
@@ -65,19 +78,34 @@ import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.Canvas
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -85,8 +113,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.sukisu.nova.R
 import com.sukisu.nova.ui.component.rememberControlledTextFieldState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 
 @Composable
 internal fun FileManagerDualPaneContent(
@@ -94,15 +126,27 @@ internal fun FileManagerDualPaneContent(
     theme: FileManagerTheme,
     visibleEntriesFor: (PaneState) -> List<FileEntry>,
     onSelectPane: (PaneSide) -> Unit,
+    onOpenDrawer: () -> Unit,
+    onCloseDrawer: () -> Unit,
     onToggleRoot: (Boolean) -> Unit,
     onToggleDualPane: () -> Unit,
     onSwapPanes: () -> Unit,
     onSyncOpposite: () -> Unit,
     onRemount: (Boolean) -> Unit,
+    onRefresh: () -> Unit,
+    onJumpPathDialog: () -> Unit,
+    onJumpToPath: (String) -> Unit,
     onOpenBookmarks: () -> Unit,
+    onAddBookmark: () -> Unit,
+    onSetAsHome: () -> Unit,
+    onGoHome: () -> Unit,
     onOpenSearch: () -> Unit,
-    onOpenAppExtractor: () -> Unit,
-    onOpenTerminalHere: () -> Unit,
+    onOpenInstalledApps: () -> Unit,
+    onOpenTextEditorBlank: () -> Unit,
+    onOpenTerminalSimulator: () -> Unit,
+    onToggleInlineFilter: () -> Unit,
+    onNavigateBack: (PaneSide) -> Unit,
+    onNavigateForward: (PaneSide) -> Unit,
     onNavigateUp: (PaneSide) -> Unit,
     onExitArchive: (PaneSide) -> Unit,
     onExtractArchiveAll: (ArchiveSession) -> Unit,
@@ -125,298 +169,926 @@ internal fun FileManagerDualPaneContent(
     onNewItemDialog: (NewItemKind) -> Unit,
     onSortDialog: () -> Unit,
     onToggleHidden: () -> Unit,
+    onExit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        // Quick MT-style toolbar strip
-        FileManagerControlBar(
-            state = state,
-            theme = theme,
-            onToggleRoot = onToggleRoot,
-            onToggleDualPane = onToggleDualPane,
-            onSwapPanes = onSwapPanes,
-            onSyncOpposite = onSyncOpposite,
-            onRemount = onRemount,
-            onOpenBookmarks = onOpenBookmarks,
-            onOpenSearch = onOpenSearch,
-            onOpenAppExtractor = onOpenAppExtractor,
-            onOpenTerminalHere = onOpenTerminalHere,
-        )
+    val active = state.activePaneState
+    val activeVisible = remember(active, visibleEntriesFor) { visibleEntriesFor(active) }
+    val activeFolders = remember(activeVisible) { activeVisible.count { it.isDirectory } }
+    val activeFiles = activeVisible.size - activeFolders
 
-        // Busy indicator strip
-        if (state.isBusy) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(theme.accentColor.copy(alpha = 0.14f))
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Authentic MT TopAppBar: ☰ | clickable Path + stats | ⋮
+            MtTopAppBar(
+                state = state,
+                activeFolders = activeFolders,
+                activeFiles = activeFiles,
+                theme = theme,
+                onOpenDrawer = onOpenDrawer,
+                onJumpPathDialog = onJumpPathDialog,
+                onRefresh = onRefresh,
+                onOpenSearch = onOpenSearch,
+                onSelectAll = onSelectAll,
+                onToggleInlineFilter = onToggleInlineFilter,
+                onSortDialog = onSortDialog,
+                onOpenTerminalSimulator = onOpenTerminalSimulator,
+                onToggleHidden = onToggleHidden,
+                onToggleRoot = onToggleRoot,
+                onAddBookmark = onAddBookmark,
+                onSetAsHome = onSetAsHome,
+                onToggleDualPane = onToggleDualPane,
+                onSwapPanes = onSwapPanes,
+                onSyncOpposite = onSyncOpposite,
+                onRemount = onRemount,
+                onExit = onExit,
+            )
+
+            // Optional inline filter bar (toggled from overflow menu)
+            AnimatedVisibility(
+                visible = state.inlineFilterVisible,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
             ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(14.dp),
-                    strokeWidth = 2.dp,
-                    color = theme.accentColor,
-                )
-                Text(
-                    text = state.busyLabel.ifBlank { stringResource(R.string.fm_calculating) },
-                    color = theme.onSurface,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-
-        // Main Pane(s) Area
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(theme.cornerRadius))
-                .background(theme.cardColor)
-                .border(0.75.dp, theme.borderColor, RoundedCornerShape(theme.cornerRadius)),
-        ) {
-            if (state.isDualPane) {
-                Row(modifier = Modifier.fillMaxSize()) {
-                    FilePaneView(
-                        pane = state.leftPane,
-                        entries = visibleEntriesFor(state.leftPane),
-                        isActive = state.activePane == PaneSide.LEFT,
-                        isDual = true,
-                        theme = theme,
-                        onFocus = { onSelectPane(PaneSide.LEFT) },
-                        onNavigateUp = { onNavigateUp(PaneSide.LEFT) },
-                        onExitArchive = { onExitArchive(PaneSide.LEFT) },
-                        onExtractArchiveAll = onExtractArchiveAll,
-                        onFlashArchiveModule = onFlashArchiveModule,
-                        onFilterChange = { onFilterChange(PaneSide.LEFT, it) },
-                        onEntryClick = { onEntryClick(PaneSide.LEFT, it) },
-                        onEntryLongClick = { onEntryLongClick(PaneSide.LEFT, it) },
-                        onToggleSelect = { onToggleSelect(PaneSide.LEFT, it) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
+                val filterState = rememberControlledTextFieldState(active.filterQuery) { q ->
+                    onFilterChange(active.side, q)
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(theme.cardHighColor)
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Rounded.FilterList, null, tint = theme.accentColor, modifier = Modifier.size(18.dp))
+                    BasicTextField(
+                        state = filterState,
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                        textStyle = TextStyle(color = theme.onSurface, fontSize = 13.sp, fontFamily = FontFamily.Monospace),
+                        cursorBrush = SolidColor(theme.accentColor),
+                        modifier = Modifier.weight(1f),
+                        decorator = { inner ->
+                            Box(contentAlignment = Alignment.CenterStart) {
+                                if (active.filterQuery.isEmpty()) {
+                                    Text(stringResource(R.string.fm_filter_hint), color = theme.onSurfaceVariant, fontSize = 12.5.sp)
+                                }
+                                inner()
+                            }
+                        },
                     )
-                    Box(
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = null,
+                        tint = theme.onSurfaceVariant,
                         modifier = Modifier
-                            .width(1.dp)
-                            .fillMaxHeight()
-                            .background(theme.borderColor),
-                    )
-                    FilePaneView(
-                        pane = state.rightPane,
-                        entries = visibleEntriesFor(state.rightPane),
-                        isActive = state.activePane == PaneSide.RIGHT,
-                        isDual = true,
-                        theme = theme,
-                        onFocus = { onSelectPane(PaneSide.RIGHT) },
-                        onNavigateUp = { onNavigateUp(PaneSide.RIGHT) },
-                        onExitArchive = { onExitArchive(PaneSide.RIGHT) },
-                        onExtractArchiveAll = onExtractArchiveAll,
-                        onFlashArchiveModule = onFlashArchiveModule,
-                        onFilterChange = { onFilterChange(PaneSide.RIGHT, it) },
-                        onEntryClick = { onEntryClick(PaneSide.RIGHT, it) },
-                        onEntryLongClick = { onEntryLongClick(PaneSide.RIGHT, it) },
-                        onToggleSelect = { onToggleSelect(PaneSide.RIGHT, it) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
+                            .size(20.dp)
+                            .clickable {
+                                filterState.clearText()
+                                onToggleInlineFilter()
+                            },
                     )
                 }
-            } else {
-                val active = state.activePaneState
-                FilePaneView(
-                    pane = active,
-                    entries = visibleEntriesFor(active),
-                    isActive = true,
-                    isDual = false,
+            }
+
+            if (state.isBusy) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(theme.accentColor.copy(alpha = 0.14f))
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(13.dp), strokeWidth = 2.dp, color = theme.accentColor)
+                    Text(
+                        text = state.busyLabel.ifBlank { stringResource(R.string.fm_calculating) },
+                        color = theme.onSurface,
+                        fontSize = 11.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            HorizontalDivider(thickness = 0.5.dp, color = theme.borderColor)
+
+            // Dual-pane (or single-pane) edge-to-edge list area
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .background(theme.surfaceColor),
+            ) {
+                if (state.isDualPane) {
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        FilePaneView(
+                            pane = state.leftPane,
+                            entries = visibleEntriesFor(state.leftPane),
+                            highlightedPaths = state.highlightedPaths,
+                            isActive = state.activePane == PaneSide.LEFT,
+                            isDual = true,
+                            theme = theme,
+                            onFocus = { onSelectPane(PaneSide.LEFT) },
+                            onNavigateUp = { onNavigateUp(PaneSide.LEFT) },
+                            onExitArchive = { onExitArchive(PaneSide.LEFT) },
+                            onExtractArchiveAll = onExtractArchiveAll,
+                            onFlashArchiveModule = onFlashArchiveModule,
+                            onEntryClick = { onEntryClick(PaneSide.LEFT, it) },
+                            onEntryLongClick = { onEntryLongClick(PaneSide.LEFT, it) },
+                            onToggleSelect = { onToggleSelect(PaneSide.LEFT, it) },
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .fillMaxHeight()
+                                .background(theme.borderColor),
+                        )
+                        FilePaneView(
+                            pane = state.rightPane,
+                            entries = visibleEntriesFor(state.rightPane),
+                            highlightedPaths = state.highlightedPaths,
+                            isActive = state.activePane == PaneSide.RIGHT,
+                            isDual = true,
+                            theme = theme,
+                            onFocus = { onSelectPane(PaneSide.RIGHT) },
+                            onNavigateUp = { onNavigateUp(PaneSide.RIGHT) },
+                            onExitArchive = { onExitArchive(PaneSide.RIGHT) },
+                            onExtractArchiveAll = onExtractArchiveAll,
+                            onFlashArchiveModule = onFlashArchiveModule,
+                            onEntryClick = { onEntryClick(PaneSide.RIGHT, it) },
+                            onEntryLongClick = { onEntryLongClick(PaneSide.RIGHT, it) },
+                            onToggleSelect = { onToggleSelect(PaneSide.RIGHT, it) },
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
+                    }
+                } else {
+                    FilePaneView(
+                        pane = active,
+                        entries = activeVisible,
+                        highlightedPaths = state.highlightedPaths,
+                        isActive = true,
+                        isDual = false,
+                        theme = theme,
+                        onFocus = { },
+                        onNavigateUp = { onNavigateUp(active.side) },
+                        onExitArchive = { onExitArchive(active.side) },
+                        onExtractArchiveAll = onExtractArchiveAll,
+                        onFlashArchiveModule = onFlashArchiveModule,
+                        onEntryClick = { onEntryClick(active.side, it) },
+                        onEntryLongClick = { onEntryLongClick(active.side, it) },
+                        onToggleSelect = { onToggleSelect(active.side, it) },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+
+            HorizontalDivider(thickness = 0.5.dp, color = theme.borderColor)
+
+            // Bottom bar: MT 5-icon bar (<, >, +, ⇄, ↑) or contextual selection action bar
+            if (active.selectedPaths.isNotEmpty()) {
+                MtSelectionActionBar(
+                    selectedCount = active.selectedPaths.size,
                     theme = theme,
-                    onFocus = { },
-                    onNavigateUp = { onNavigateUp(active.side) },
-                    onExitArchive = { onExitArchive(active.side) },
-                    onExtractArchiveAll = onExtractArchiveAll,
-                    onFlashArchiveModule = onFlashArchiveModule,
-                    onFilterChange = { onFilterChange(active.side, it) },
-                    onEntryClick = { onEntryClick(active.side, it) },
-                    onEntryLongClick = { onEntryLongClick(active.side, it) },
-                    onToggleSelect = { onToggleSelect(active.side, it) },
-                    modifier = Modifier.fillMaxSize(),
+                    onCopyToOther = onCopyToOther,
+                    onMoveToOther = onMoveToOther,
+                    onDeleteSelected = onDeleteSelected,
+                    onRenameOrBatch = onRenameOrBatch,
+                    onSelectAll = onSelectAll,
+                    onInvertSelection = onInvertSelection,
+                    onPermissionsSelected = onPermissionsSelected,
+                    onCompressSelected = onCompressSelected,
+                    onCompareSelected = onCompareSelected,
+                    onPropertiesSelected = onPropertiesSelected,
+                    onClearSelection = onClearSelection,
+                )
+            } else {
+                MtBottomNavBar(
+                    canBack = active.backStack.isNotEmpty() || active.archive != null,
+                    canForward = active.forwardStack.isNotEmpty() && active.archive == null,
+                    canUp = active.currentPath != "/" || active.archive != null,
+                    isDualPane = state.isDualPane,
+                    theme = theme,
+                    onBack = { onNavigateBack(active.side) },
+                    onForward = { onNavigateForward(active.side) },
+                    onNewItemDialog = onNewItemDialog,
+                    onSwapPanes = onSwapPanes,
+                    onToggleDualPane = onToggleDualPane,
+                    onUp = { onNavigateUp(active.side) },
+                    onGoHome = onGoHome,
                 )
             }
         }
 
-        // Bottom MT-style context action bar
-        FileManagerBottomActionBar(
-            state = state,
-            theme = theme,
-            onNewItemDialog = onNewItemDialog,
-            onSelectAll = onSelectAll,
-            onInvertSelection = onInvertSelection,
-            onClearSelection = onClearSelection,
-            onCopyToOther = onCopyToOther,
-            onMoveToOther = onMoveToOther,
-            onDeleteSelected = onDeleteSelected,
-            onRenameOrBatch = onRenameOrBatch,
-            onPermissionsSelected = onPermissionsSelected,
-            onCompressSelected = onCompressSelected,
-            onCompareSelected = onCompareSelected,
-            onPropertiesSelected = onPropertiesSelected,
-            onSortDialog = onSortDialog,
-            onToggleHidden = onToggleHidden,
-            onOpenTerminalHere = onOpenTerminalHere,
-        )
+        // Animated Left Navigation Drawer scrim + slide-in panel
+        AnimatedVisibility(
+            visible = state.showDrawer,
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .clickable(interactionSource = null, indication = null, onClick = onCloseDrawer),
+            )
+        }
+        AnimatedVisibility(
+            visible = state.showDrawer,
+            enter = slideInHorizontally { -it },
+            exit = slideOutHorizontally { -it },
+        ) {
+            MtLeftDrawerPanel(
+                state = state,
+                theme = theme,
+                onToggleRoot = onToggleRoot,
+                onJumpToPath = { path ->
+                    onCloseDrawer()
+                    onJumpToPath(path)
+                },
+                onOpenInstalledApps = onOpenInstalledApps,
+                onOpenTextEditorBlank = onOpenTextEditorBlank,
+                onOpenTerminalSimulator = onOpenTerminalSimulator,
+                onOpenSearch = {
+                    onCloseDrawer()
+                    onOpenSearch()
+                },
+                onOpenBookmarks = {
+                    onCloseDrawer()
+                    onOpenBookmarks()
+                },
+            )
+        }
     }
 }
 
 @Composable
-private fun FileManagerControlBar(
+private fun MtTopAppBar(
     state: FileManagerUiState,
+    activeFolders: Int,
+    activeFiles: Int,
     theme: FileManagerTheme,
+    onOpenDrawer: () -> Unit,
+    onJumpPathDialog: () -> Unit,
+    onRefresh: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onSelectAll: () -> Unit,
+    onToggleInlineFilter: () -> Unit,
+    onSortDialog: () -> Unit,
+    onOpenTerminalSimulator: () -> Unit,
+    onToggleHidden: () -> Unit,
     onToggleRoot: (Boolean) -> Unit,
+    onAddBookmark: () -> Unit,
+    onSetAsHome: () -> Unit,
     onToggleDualPane: () -> Unit,
     onSwapPanes: () -> Unit,
     onSyncOpposite: () -> Unit,
     onRemount: (Boolean) -> Unit,
-    onOpenBookmarks: () -> Unit,
-    onOpenSearch: () -> Unit,
-    onOpenAppExtractor: () -> Unit,
-    onOpenTerminalHere: () -> Unit,
+    onExit: () -> Unit,
 ) {
-    val activeHidden = !state.activePaneState.showHidden
-    val modeColor = if (state.isRootEnabled) theme.rootColor else theme.accentColor
+    var menuOpen by remember { mutableStateOf(false) }
+    val active = state.activePaneState
+    val displayPath = if (active.archive != null) {
+        val base = active.archive.archivePath.substringAfterLast('/')
+        if (active.archive.innerDir.isEmpty()) "[$base]" else "[$base]/${active.archive.innerDir}"
+    } else {
+        active.currentPath
+    }
+    val diskLabel = state.activeDiskInfo?.let { info ->
+        "  " + stringResource(
+            R.string.fm_disk_usage,
+            FileSystemEngine.formatShortSize(info.usedBytes),
+            FileSystemEngine.formatShortSize(info.totalBytes),
+        )
+    }.orEmpty()
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .background(theme.cardColor)
+            .padding(horizontal = 4.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Root toggle chip
-        ToolChip(
-            icon = Icons.Rounded.AdminPanelSettings,
-            label = stringResource(if (state.isRootEnabled) R.string.fm_root_mode else R.string.fm_user_mode),
-            bg = modeColor.copy(alpha = 0.16f),
-            border = modeColor.copy(alpha = 0.45f),
-            tint = modeColor,
-            onClick = { onToggleRoot(!state.isRootEnabled) },
-        )
-        ToolChip(
-            icon = Icons.Rounded.ViewCarousel,
-            label = stringResource(if (state.isDualPane) R.string.fm_dual_pane else R.string.fm_single_pane),
-            bg = theme.cardColor,
-            border = theme.borderColor,
-            tint = theme.onSurface,
-            onClick = onToggleDualPane,
-        )
-        if (state.isDualPane) {
-            ToolChip(
-                icon = Icons.Rounded.Swipe,
-                label = stringResource(R.string.fm_swap_panes),
-                bg = theme.cardColor,
-                border = theme.borderColor,
-                tint = theme.onSurface,
-                onClick = onSwapPanes,
-            )
-            ToolChip(
-                icon = Icons.Rounded.OpenInNew,
-                label = stringResource(R.string.fm_sync_pane),
-                bg = theme.cardColor,
-                border = theme.borderColor,
-                tint = theme.onSurface,
-                onClick = onSyncOpposite,
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onOpenDrawer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.Menu, contentDescription = null, tint = theme.onSurface, modifier = Modifier.size(22.dp))
+        }
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClick = onJumpPathDialog)
+                .padding(horizontal = 6.dp, vertical = 3.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Text(
+                    text = displayPath,
+                    color = theme.onSurface,
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.StartEllipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (state.isRootEnabled) {
+                    Text(
+                        text = "#",
+                        color = theme.rootColor,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(theme.rootColor.copy(alpha = 0.16f))
+                            .padding(horizontal = 4.dp, vertical = 0.5.dp),
+                    )
+                }
+            }
+            Text(
+                text = stringResource(R.string.fm_pane_counts, activeFolders, activeFiles) + diskLabel,
+                color = theme.onSurfaceVariant,
+                fontSize = 10.sp,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
-        ToolChip(
-            icon = Icons.Rounded.Star,
-            label = stringResource(R.string.fm_bookmarks),
-            bg = theme.cardColor,
-            border = theme.borderColor,
-            tint = theme.onSurface,
-            onClick = onOpenBookmarks,
-        )
-        ToolChip(
-            icon = Icons.Rounded.Search,
-            label = stringResource(R.string.fm_search_title),
-            bg = theme.cardColor,
-            border = theme.borderColor,
-            tint = theme.onSurface,
-            onClick = onOpenSearch,
-        )
-        ToolChip(
-            icon = Icons.Rounded.Apps,
-            label = stringResource(R.string.fm_extract_apps),
-            bg = theme.cardColor,
-            border = theme.borderColor,
-            tint = theme.onSurface,
-            onClick = onOpenAppExtractor,
-        )
-        if (state.isRootEnabled) {
-            ToolChip(
-                icon = Icons.Rounded.LockOpen,
-                label = stringResource(R.string.fm_remount_rw),
-                bg = theme.cardColor,
-                border = theme.borderColor,
-                tint = theme.rootColor,
-                onClick = { onRemount(true) },
-            )
-            ToolChip(
-                icon = Icons.Rounded.Lock,
-                label = stringResource(R.string.fm_remount_ro),
-                bg = theme.cardColor,
-                border = theme.borderColor,
-                tint = theme.onSurfaceVariant,
-                onClick = { onRemount(false) },
-            )
-        }
-        ToolChip(
-            icon = Icons.Rounded.Terminal,
-            label = stringResource(R.string.fm_open_in_terminal),
-            bg = theme.cardColor,
-            border = theme.borderColor,
-            tint = theme.accentColor,
-            onClick = onOpenTerminalHere,
-        )
-        if (activeHidden) {
-            // marker only
+
+        Box {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .clickable { menuOpen = true },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Filled.MoreVert, contentDescription = null, tint = theme.onSurface, modifier = Modifier.size(22.dp))
+            }
+            DropdownMenu(
+                expanded = menuOpen,
+                onDismissRequest = { menuOpen = false },
+                containerColor = theme.dialogColor,
+            ) {
+                MtMenuItem(Icons.Rounded.Refresh, stringResource(R.string.refresh), theme.onSurface) {
+                    menuOpen = false; onRefresh()
+                }
+                MtMenuItem(Icons.Rounded.Search, stringResource(R.string.fm_search_title), theme.onSurface) {
+                    menuOpen = false; onOpenSearch()
+                }
+                MtMenuItem(Icons.Rounded.Check, stringResource(R.string.fm_select_all), theme.onSurface) {
+                    menuOpen = false; onSelectAll()
+                }
+                MtMenuItem(Icons.Rounded.FilterList, stringResource(R.string.fm_menu_filter), theme.onSurface) {
+                    menuOpen = false; onToggleInlineFilter()
+                }
+                MtMenuItem(Icons.Rounded.Sort, stringResource(R.string.fm_sort), theme.onSurface) {
+                    menuOpen = false; onSortDialog()
+                }
+                MtMenuItem(Icons.Rounded.Terminal, stringResource(R.string.fm_open_in_terminal), theme.accentColor) {
+                    menuOpen = false; onOpenTerminalSimulator()
+                }
+                MtMenuItem(
+                    icon = if (active.showHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                    label = stringResource(R.string.fm_menu_hidden_files),
+                    tint = if (active.showHidden) theme.accentColor else theme.onSurface,
+                ) {
+                    menuOpen = false; onToggleHidden()
+                }
+                MtMenuItem(
+                    icon = Icons.Rounded.AdminPanelSettings,
+                    label = stringResource(if (state.isRootEnabled) R.string.fm_root_mode else R.string.fm_user_mode),
+                    tint = if (state.isRootEnabled) theme.rootColor else theme.onSurface,
+                ) {
+                    menuOpen = false; onToggleRoot(!state.isRootEnabled)
+                }
+                HorizontalDivider(thickness = 0.5.dp, color = theme.borderColor)
+                MtMenuItem(Icons.Rounded.Star, stringResource(R.string.fm_add_bookmark), theme.onSurface) {
+                    menuOpen = false; onAddBookmark()
+                }
+                MtMenuItem(Icons.Rounded.Home, stringResource(R.string.fm_menu_set_home), theme.onSurface) {
+                    menuOpen = false; onSetAsHome()
+                }
+                MtMenuItem(
+                    icon = Icons.Rounded.ViewCarousel,
+                    label = stringResource(if (state.isDualPane) R.string.fm_single_pane else R.string.fm_dual_pane),
+                    tint = theme.onSurface,
+                ) {
+                    menuOpen = false; onToggleDualPane()
+                }
+                if (state.isDualPane) {
+                    MtMenuItem(Icons.Rounded.Swipe, stringResource(R.string.fm_swap_panes), theme.onSurface) {
+                        menuOpen = false; onSwapPanes()
+                    }
+                    MtMenuItem(Icons.Rounded.ContentCopy, stringResource(R.string.fm_sync_pane), theme.onSurface) {
+                        menuOpen = false; onSyncOpposite()
+                    }
+                }
+                if (state.isRootEnabled) {
+                    HorizontalDivider(thickness = 0.5.dp, color = theme.borderColor)
+                    MtMenuItem(Icons.Rounded.LockOpen, stringResource(R.string.fm_remount_rw), theme.rootColor) {
+                        menuOpen = false; onRemount(true)
+                    }
+                    MtMenuItem(Icons.Rounded.Lock, stringResource(R.string.fm_remount_ro), theme.onSurfaceVariant) {
+                        menuOpen = false; onRemount(false)
+                    }
+                }
+                HorizontalDivider(thickness = 0.5.dp, color = theme.borderColor)
+                MtMenuItem(Icons.Rounded.Close, stringResource(R.string.fm_menu_exit), theme.errorColor) {
+                    menuOpen = false; onExit()
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun ToolChip(
+private fun MtMenuItem(
     icon: ImageVector,
     label: String,
-    bg: Color,
-    border: Color,
     tint: Color,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(10.dp)
+    DropdownMenuItem(
+        text = { Text(label, color = tint, fontSize = 13.5.sp) },
+        leadingIcon = { Icon(icon, null, tint = tint, modifier = Modifier.size(19.dp)) },
+        onClick = onClick,
+    )
+}
+
+@Composable
+private fun MtLeftDrawerPanel(
+    state: FileManagerUiState,
+    theme: FileManagerTheme,
+    onToggleRoot: (Boolean) -> Unit,
+    onJumpToPath: (String) -> Unit,
+    onOpenInstalledApps: () -> Unit,
+    onOpenTextEditorBlank: () -> Unit,
+    onOpenTerminalSimulator: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onOpenBookmarks: () -> Unit,
+) {
+    var localExpanded by remember { mutableStateOf(true) }
+    var toolsExpanded by remember { mutableStateOf(true) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxHeight()
+            .width(284.dp)
+            .background(theme.dialogColor)
+            .verticalScroll(rememberScrollState()),
+    ) {
+        // Branded Drawer Header
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(theme.accentColor.copy(alpha = if (theme.isDark) 0.18f else 0.12f))
+                .padding(horizontal = 16.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = "WaguriSU",
+                color = theme.onSurface,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            val modeColor = if (state.isRootEnabled) theme.rootColor else theme.accentColor
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(modeColor.copy(alpha = 0.18f))
+                    .border(0.6.dp, modeColor.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                    .clickable { onToggleRoot(!state.isRootEnabled) }
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Icon(Icons.Rounded.AdminPanelSettings, null, tint = modeColor, modifier = Modifier.size(14.dp))
+                Text(
+                    text = stringResource(if (state.isRootEnabled) R.string.fm_root_mode else R.string.fm_user_mode),
+                    color = modeColor,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+
+        // Collapsible Local section
+        DrawerSectionHeader(
+            title = stringResource(R.string.fm_drawer_local),
+            expanded = localExpanded,
+            theme = theme,
+            onToggle = { localExpanded = !localExpanded },
+        )
+        AnimatedVisibility(visible = localExpanded) {
+            Column {
+                DrawerStorageItem(
+                    icon = Icons.Rounded.Storage,
+                    title = stringResource(R.string.fm_drawer_root_dir),
+                    space = state.rootStorage,
+                    theme = theme,
+                    onClick = { onJumpToPath("/") },
+                )
+                DrawerStorageItem(
+                    icon = Icons.Rounded.SdStorage,
+                    title = stringResource(R.string.fm_drawer_storage_dir),
+                    space = state.internalStorage,
+                    theme = theme,
+                    onClick = { onJumpToPath("/sdcard") },
+                )
+            }
+        }
+
+        HorizontalDivider(thickness = 0.5.dp, color = theme.borderColor, modifier = Modifier.padding(vertical = 4.dp))
+
+        // Collapsible Tools section
+        DrawerSectionHeader(
+            title = stringResource(R.string.fm_drawer_tools),
+            expanded = toolsExpanded,
+            theme = theme,
+            onToggle = { toolsExpanded = !toolsExpanded },
+        )
+        AnimatedVisibility(visible = toolsExpanded) {
+            Column {
+                DrawerNavRow(Icons.Rounded.Apps, stringResource(R.string.fm_extract_apps), Color(0xFF3FB950), theme, onOpenInstalledApps)
+                DrawerNavRow(Icons.Rounded.Article, stringResource(R.string.fm_drawer_text_editor), theme.accentColor, theme, onOpenTextEditorBlank)
+                DrawerNavRow(Icons.Rounded.Terminal, stringResource(R.string.fm_drawer_terminal), Color(0xFF2CE6FF), theme, onOpenTerminalSimulator)
+                DrawerNavRow(Icons.Rounded.Search, stringResource(R.string.fm_search_title), theme.onSurfaceVariant, theme, onOpenSearch)
+                DrawerNavRow(Icons.Rounded.Star, stringResource(R.string.fm_bookmarks), Color(0xFFE3B341), theme, onOpenBookmarks)
+            }
+        }
+
+        HorizontalDivider(thickness = 0.5.dp, color = theme.borderColor, modifier = Modifier.padding(vertical = 4.dp))
+
+        // Quick Bookmarks
+        state.bookmarks.take(8).forEach { bm ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onJumpToPath(bm.path) }
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(
+                    imageVector = if (bm.isCustom) Icons.Rounded.Star else Icons.Rounded.Folder,
+                    contentDescription = null,
+                    tint = if (bm.isCustom) Color(0xFFE3B341) else Color(0xFFF5A623),
+                    modifier = Modifier.size(19.dp),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(bm.label, color = theme.onSurface, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(bm.path, color = theme.onSurfaceVariant, fontSize = 10.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun DrawerSectionHeader(
+    title: String,
+    expanded: Boolean,
+    theme: FileManagerTheme,
+    onToggle: () -> Unit,
+) {
     Row(
         modifier = Modifier
-            .heightIn(min = 32.dp)
-            .clip(shape)
-            .background(bg)
-            .border(0.6.dp, border, shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 5.dp),
+            .fillMaxWidth()
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(15.dp))
         Text(
-            text = label,
-            color = tint,
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            softWrap = false,
+            text = title,
+            color = theme.accentColor,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f),
         )
+        Icon(
+            imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+            contentDescription = null,
+            tint = theme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+@Composable
+private fun DrawerStorageItem(
+    icon: ImageVector,
+    title: String,
+    space: StorageSpaceInfo?,
+    theme: FileManagerTheme,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(icon, null, tint = Color(0xFF2196F3), modifier = Modifier.size(22.dp))
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, color = theme.onSurface, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+            if (space != null && space.totalBytes > 0L) {
+                LinearProgressIndicator(
+                    progress = { space.usedFraction },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.5.dp)
+                        .clip(RoundedCornerShape(2.dp)),
+                    color = Color(0xFF2196F3),
+                    trackColor = theme.borderColor.copy(alpha = 0.6f),
+                )
+                Text(
+                    text = stringResource(
+                        R.string.fm_drawer_storage_stat,
+                        FileSystemEngine.formatShortSize(space.usedBytes),
+                        FileSystemEngine.formatShortSize(space.availableBytes),
+                    ),
+                    color = theme.onSurfaceVariant,
+                    fontSize = 10.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DrawerNavRow(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    theme: FileManagerTheme,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(21.dp))
+        Text(label, color = theme.onSurface, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MtBottomNavBar(
+    canBack: Boolean,
+    canForward: Boolean,
+    canUp: Boolean,
+    isDualPane: Boolean,
+    theme: FileManagerTheme,
+    onBack: () -> Unit,
+    onForward: () -> Unit,
+    onNewItemDialog: (NewItemKind) -> Unit,
+    onSwapPanes: () -> Unit,
+    onToggleDualPane: () -> Unit,
+    onUp: () -> Unit,
+    onGoHome: () -> Unit,
+) {
+    var addMenuOpen by remember { mutableStateOf(false) }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .background(theme.cardColor),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BottomIconButton(
+            icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+            tint = if (canBack) theme.onSurface else theme.onSurfaceVariant.copy(alpha = 0.35f),
+            enabled = canBack,
+            onClick = onBack,
+            modifier = Modifier.weight(1f),
+        )
+        BottomIconButton(
+            icon = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            tint = if (canForward) theme.onSurface else theme.onSurfaceVariant.copy(alpha = 0.35f),
+            enabled = canForward,
+            onClick = onForward,
+            modifier = Modifier.weight(1f),
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .clickable { addMenuOpen = true },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Rounded.Add, contentDescription = null, tint = theme.onSurface, modifier = Modifier.size(24.dp))
+            DropdownMenu(
+                expanded = addMenuOpen,
+                onDismissRequest = { addMenuOpen = false },
+                containerColor = theme.dialogColor,
+            ) {
+                MtMenuItem(Icons.Rounded.Folder, stringResource(R.string.fm_new_folder), Color(0xFFF5A623)) {
+                    addMenuOpen = false; onNewItemDialog(NewItemKind.FOLDER)
+                }
+                MtMenuItem(Icons.Rounded.Description, stringResource(R.string.fm_new_file), theme.accentColor) {
+                    addMenuOpen = false; onNewItemDialog(NewItemKind.FILE)
+                }
+                MtMenuItem(Icons.Rounded.Link, stringResource(R.string.fm_new_symlink), theme.rootColor) {
+                    addMenuOpen = false; onNewItemDialog(NewItemKind.SYMLINK)
+                }
+            }
+        }
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .combinedClickable(
+                    onClick = if (isDualPane) onSwapPanes else onToggleDualPane,
+                    onLongClick = onToggleDualPane,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            MtSwapArrowsIcon(tint = theme.onSurface)
+        }
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .combinedClickable(
+                    enabled = canUp,
+                    onClick = onUp,
+                    onLongClick = onGoHome,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.KeyboardArrowUp,
+                contentDescription = null,
+                tint = if (canUp) theme.onSurface else theme.onSurfaceVariant.copy(alpha = 0.35f),
+                modifier = Modifier.size(24.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MtSwapArrowsIcon(
+    tint: Color,
+    modifier: Modifier = Modifier.size(22.dp),
+) {
+    Canvas(modifier = modifier) {
+        val strokePx = 1.8.dp.toPx()
+        val w = size.width
+        val h = size.height
+        val padX = w * 0.14f
+        val topY = h * 0.34f
+        val botY = h * 0.66f
+        val headX = w * 0.20f
+        val headY = h * 0.14f
+
+        // Upper right-pointing arrow (→)
+        drawLine(
+            color = tint,
+            start = Offset(padX, topY),
+            end = Offset(w - padX, topY),
+            strokeWidth = strokePx,
+            cap = StrokeCap.Round,
+        )
+        val topHead = Path().apply {
+            moveTo(w - padX - headX, topY - headY)
+            lineTo(w - padX, topY)
+            lineTo(w - padX - headX, topY + headY)
+        }
+        drawPath(
+            path = topHead,
+            color = tint,
+            style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+
+        // Lower left-pointing arrow (←)
+        drawLine(
+            color = tint,
+            start = Offset(w - padX, botY),
+            end = Offset(padX, botY),
+            strokeWidth = strokePx,
+            cap = StrokeCap.Round,
+        )
+        val botHead = Path().apply {
+            moveTo(padX + headX, botY - headY)
+            lineTo(padX, botY)
+            lineTo(padX + headX, botY + headY)
+        }
+        drawPath(
+            path = botHead,
+            color = tint,
+            style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+    }
+}
+
+@Composable
+private fun BottomIconButton(
+    icon: ImageVector,
+    tint: Color,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+    }
+}
+
+@Composable
+private fun MtSelectionActionBar(
+    selectedCount: Int,
+    theme: FileManagerTheme,
+    onCopyToOther: () -> Unit,
+    onMoveToOther: () -> Unit,
+    onDeleteSelected: () -> Unit,
+    onRenameOrBatch: () -> Unit,
+    onSelectAll: () -> Unit,
+    onInvertSelection: () -> Unit,
+    onPermissionsSelected: () -> Unit,
+    onCompressSelected: () -> Unit,
+    onCompareSelected: () -> Unit,
+    onPropertiesSelected: () -> Unit,
+    onClearSelection: () -> Unit,
+) {
+    var moreOpen by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .background(theme.cardHighColor)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "$selectedCount",
+            color = theme.accentColor,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 8.dp),
+        )
+        BottomIconButton(Icons.Rounded.ContentCopy, theme.accentColor, true, onCopyToOther, Modifier.weight(1f))
+        BottomIconButton(Icons.Rounded.DriveFileMove, theme.onSurface, true, onMoveToOther, Modifier.weight(1f))
+        BottomIconButton(Icons.Rounded.DeleteOutline, theme.errorColor, true, onDeleteSelected, Modifier.weight(1f))
+        BottomIconButton(Icons.Rounded.Edit, theme.onSurface, true, onRenameOrBatch, Modifier.weight(1f))
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .clickable { moreOpen = true },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.MoreVert, contentDescription = null, tint = theme.onSurface, modifier = Modifier.size(21.dp))
+            DropdownMenu(
+                expanded = moreOpen,
+                onDismissRequest = { moreOpen = false },
+                containerColor = theme.dialogColor,
+            ) {
+                MtMenuItem(Icons.Rounded.Check, stringResource(R.string.fm_select_all), theme.onSurface) {
+                    moreOpen = false; onSelectAll()
+                }
+                MtMenuItem(Icons.Rounded.Swipe, stringResource(R.string.fm_invert_selection), theme.onSurface) {
+                    moreOpen = false; onInvertSelection()
+                }
+                MtMenuItem(Icons.Rounded.Tune, stringResource(R.string.fm_permissions), theme.onSurface) {
+                    moreOpen = false; onPermissionsSelected()
+                }
+                MtMenuItem(Icons.Rounded.Backup, stringResource(R.string.fm_compress), theme.onSurface) {
+                    moreOpen = false; onCompressSelected()
+                }
+                MtMenuItem(Icons.Rounded.Code, stringResource(R.string.fm_compare), theme.onSurface) {
+                    moreOpen = false; onCompareSelected()
+                }
+                MtMenuItem(Icons.Rounded.Info, stringResource(R.string.fm_properties), theme.onSurface) {
+                    moreOpen = false; onPropertiesSelected()
+                }
+            }
+        }
+        BottomIconButton(Icons.Rounded.Close, theme.onSurfaceVariant, true, onClearSelection, Modifier.weight(1f))
     }
 }
 
@@ -424,6 +1096,7 @@ private fun ToolChip(
 private fun FilePaneView(
     pane: PaneState,
     entries: List<FileEntry>,
+    highlightedPaths: Set<String>,
     isActive: Boolean,
     isDual: Boolean,
     theme: FileManagerTheme,
@@ -432,142 +1105,56 @@ private fun FilePaneView(
     onExitArchive: () -> Unit,
     onExtractArchiveAll: (ArchiveSession) -> Unit,
     onFlashArchiveModule: (ArchiveSession) -> Unit,
-    onFilterChange: (String) -> Unit,
     onEntryClick: (FileEntry) -> Unit,
     onEntryLongClick: (FileEntry) -> Unit,
     onToggleSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showFilter by remember(pane.side) { mutableStateOf(false) }
     val archive = pane.archive
-    val activeIndicatorColor = if (isActive) theme.accentColor else Color.Transparent
+    val paneAlpha = if (isActive || !isDual) 1f else 0.72f
 
     Column(
         modifier = modifier
+            .alpha(paneAlpha)
             .clickable(interactionSource = null, indication = null, onClick = onFocus),
     ) {
-        // Active pane top accent strip
+        // Subtle 2dp active-pane indicator strip at top
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(2.5.dp)
-                .background(activeIndicatorColor),
+                .height(2.dp)
+                .background(if (isActive && isDual) theme.accentColor else Color.Transparent),
         )
 
-        // Pane path header
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(if (isActive) theme.cardHighColor.copy(alpha = 0.72f) else Color.Transparent)
-                .clickable(onClick = onFocus)
-                .padding(horizontal = 8.dp, vertical = 5.dp),
-            verticalArrangement = Arrangement.spacedBy(1.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                val displayPath = if (archive != null) {
-                    val base = archive.archivePath.substringAfterLast('/')
-                    if (archive.innerDir.isEmpty()) "[$base]" else "[$base]/${archive.innerDir}"
-                } else {
-                    pane.currentPath
-                }
-                Text(
-                    text = displayPath,
-                    color = if (isActive) theme.onSurface else theme.onSurfaceVariant,
-                    fontSize = if (isDual) 10.5.sp else 12.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
-                    maxLines = 1,
-                    overflow = TextOverflow.StartEllipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Icon(
-                    imageVector = if (showFilter) Icons.Rounded.Close else Icons.Rounded.Search,
-                    contentDescription = stringResource(R.string.fm_filter_hint),
-                    tint = theme.onSurfaceVariant,
-                    modifier = Modifier
-                        .size(16.dp)
-                        .clickable {
-                            if (showFilter) {
-                                onFilterChange("")
-                                showFilter = false
-                            } else {
-                                onFocus()
-                                showFilter = true
-                            }
-                        },
-                )
+        // Minimal pane sub-path label only in dual-pane mode
+        if (isDual) {
+            val label = if (archive != null) {
+                "[${archive.archivePath.substringAfterLast('/')}]"
+            } else {
+                pane.currentPath
             }
-            val folderCount = remember(entries) { entries.count { it.isDirectory } }
-            val fileCount = entries.size - folderCount
             Text(
-                text = if (isDual) {
-                    "D:$folderCount · F:$fileCount"
-                } else {
-                    stringResource(R.string.fm_pane_counts, folderCount, fileCount)
-                },
-                color = theme.onSurfaceVariant.copy(alpha = 0.8f),
-                fontSize = if (isDual) 8.5.sp else 10.sp,
+                text = label,
+                color = if (isActive) theme.accentColor else theme.onSurfaceVariant,
+                fontSize = 10.sp,
                 fontFamily = FontFamily.Monospace,
+                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1,
+                overflow = TextOverflow.StartEllipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(if (isActive) theme.accentColor.copy(alpha = 0.08f) else Color.Transparent)
+                    .clickable(onClick = onFocus)
+                    .padding(horizontal = 7.dp, vertical = 3.dp),
             )
         }
 
-        // Inline filter box
-        if (showFilter) {
-            val filterState = rememberControlledTextFieldState(pane.filterQuery, onFilterChange)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(theme.cardHighColor)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BasicTextField(
-                    state = filterState,
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    textStyle = TextStyle(color = theme.onSurface, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace),
-                    cursorBrush = SolidColor(theme.accentColor),
-                    modifier = Modifier.weight(1f),
-                    decorator = { inner ->
-                        Box(contentAlignment = Alignment.CenterStart) {
-                            if (pane.filterQuery.isEmpty()) {
-                                Text(
-                                    text = stringResource(R.string.fm_filter_hint),
-                                    color = theme.onSurfaceVariant,
-                                    fontSize = 11.sp,
-                                )
-                            }
-                            inner()
-                        }
-                    },
-                )
-                if (pane.filterQuery.isNotEmpty()) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = null,
-                        tint = theme.onSurfaceVariant,
-                        modifier = Modifier
-                            .size(14.dp)
-                            .clickable {
-                                filterState.clearText()
-                                onFilterChange("")
-                            },
-                    )
-                }
-            }
-        }
-
-        // Archive mode banner
+        // Archive mode banner when inside a ZIP/TAR
         if (archive != null) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(theme.accentColor.copy(alpha = 0.14f))
-                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 6.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -586,252 +1173,233 @@ private fun FilePaneView(
                         onFlashArchiveModule(archive)
                     }
                 }
-                MiniActionPill(stringResource(R.string.fm_exit_archive), theme.onSurfaceVariant) {
-                    onExitArchive()
-                }
+                Spacer(Modifier.weight(1f))
+                MiniActionPill(stringResource(R.string.fm_exit_archive), theme.onSurfaceVariant, onExitArchive)
             }
-        }
-
-        // Divider under header
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(0.5.dp)
-                .background(theme.borderColor),
-        )
-
-        // Selection badge inside pane
-        if (pane.selectedPaths.isNotEmpty()) {
-            Text(
-                text = stringResource(R.string.fm_selected_count, pane.selectedPaths.size),
-                color = theme.accentColor,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(theme.accentColor.copy(alpha = 0.08f))
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-            )
         }
 
         when {
-            pane.isLoading -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(22.dp),
-                        strokeWidth = 2.dp,
-                        color = theme.accentColor,
+            pane.isLoading -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = theme.accentColor)
+            }
+
+            pane.error != null -> Box(
+                modifier = Modifier.fillMaxSize().padding(12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = pane.error,
+                        color = theme.errorColor,
+                        fontSize = 11.5.sp,
+                        fontFamily = FontFamily.Monospace,
                     )
+                    MiniActionPill("..", theme.accentColor, onNavigateUp)
                 }
             }
 
-            pane.error != null -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = pane.error,
-                            color = theme.errorColor,
-                            fontSize = 11.5.sp,
-                            fontFamily = FontFamily.Monospace,
-                        )
-                        MiniActionPill("..", theme.accentColor, onNavigateUp)
-                    }
-                }
-            }
-
-            else -> {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(vertical = 2.dp),
-                ) {
-                    if (pane.currentPath != "/" || archive != null) {
-                        item(key = "__parent__") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        onFocus()
-                                        onNavigateUp()
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = if (isDual) 7.dp else 9.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.FolderOpen,
-                                    contentDescription = stringResource(R.string.fm_parent_dir),
-                                    tint = Color(0xFFE3B341),
-                                    modifier = Modifier.size(if (isDual) 18.dp else 22.dp),
-                                )
-                                Text(
-                                    text = "..",
-                                    color = theme.onSurface,
-                                    fontSize = if (isDual) 12.sp else 13.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    fontFamily = FontFamily.Monospace,
-                                )
-                            }
-                        }
-                    }
-
-                    if (entries.isEmpty()) {
-                        item(key = "__empty__") {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 28.dp, horizontal = 8.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.fm_empty_dir),
-                                    color = theme.onSurfaceVariant,
-                                    fontSize = 11.5.sp,
-                                )
-                            }
-                        }
-                    } else {
-                        items(items = entries, key = { it.path }) { entry ->
-                            FileEntryRow(
-                                entry = entry,
-                                selected = entry.path in pane.selectedPaths,
-                                isDual = isDual,
-                                theme = theme,
-                                onClick = { onEntryClick(entry) },
-                                onLongClick = { onEntryLongClick(entry) },
-                                onIconClick = { onToggleSelect(entry.path) },
+            else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
+                if ((pane.currentPath != "/" || archive != null) && pane.filterQuery.isBlank()) {
+                    item(key = "__parent__") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onNavigateUp)
+                                .padding(horizontal = 8.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Folder,
+                                contentDescription = null,
+                                tint = Color(0xFFF5A623),
+                                modifier = Modifier.size(24.dp),
+                            )
+                            Text(
+                                text = "..",
+                                color = theme.onSurface,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Medium,
                             )
                         }
                     }
                 }
+
+                if (entries.isEmpty()) {
+                    item(key = "__empty__") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 28.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.fm_empty_dir),
+                                color = theme.onSurfaceVariant,
+                                fontSize = 12.sp,
+                            )
+                        }
+                    }
+                } else {
+                    items(entries, key = { it.path }) { entry ->
+                        MtFileEntryRow(
+                            entry = entry,
+                            selected = entry.path in pane.selectedPaths,
+                            highlighted = entry.path in highlightedPaths,
+                            isDual = isDual,
+                            theme = theme,
+                            onClick = { onEntryClick(entry) },
+                            onLongClick = { onEntryLongClick(entry) },
+                            onToggleSelect = { onToggleSelect(entry.path) },
+                        )
+                    }
+                }
             }
         }
-    }
-}
-
-@Composable
-private fun MiniActionPill(
-    label: String,
-    tint: Color,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(tint.copy(alpha = 0.16f))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 2.dp),
-    ) {
-        Text(
-            text = label,
-            fontSize = 9.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = tint,
-            maxLines = 1,
-            softWrap = false,
-        )
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FileEntryRow(
+private fun MtFileEntryRow(
     entry: FileEntry,
     selected: Boolean,
+    highlighted: Boolean,
     isDual: Boolean,
     theme: FileManagerTheme,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
-    onIconClick: () -> Unit,
+    onToggleSelect: () -> Unit,
 ) {
     val category = remember(entry.name, entry.isDirectory, entry.isSymlink) {
         FileSystemEngine.classifyFile(entry)
     }
-    val (icon, tint) = when (category) {
-        FileCategory.DIRECTORY -> Icons.Rounded.Folder to Color(0xFFE3B341)
-        FileCategory.SYMLINK -> Icons.Rounded.Link to Color(0xFF39C5CF)
-        FileCategory.APK -> Icons.Rounded.Android to Color(0xFF3FB950)
-        FileCategory.ARCHIVE -> Icons.Rounded.Extension to Color(0xFFBC8CFF)
-        FileCategory.IMAGE -> Icons.Rounded.Image to Color(0xFF58A6FF)
-        FileCategory.SCRIPT -> Icons.Rounded.Terminal to Color(0xFF4C9AFF)
-        FileCategory.CODE -> Icons.Rounded.Code to Color(0xFFFFA657)
-        FileCategory.TEXT -> Icons.Rounded.Article to theme.accentColor
-        FileCategory.AUDIO_VIDEO -> Icons.Rounded.PlayArrow to Color(0xFFFF7B72)
-        FileCategory.BINARY -> Icons.Rounded.Description to theme.onSurfaceVariant
+    val rowBg = if (selected) theme.accentColor.copy(alpha = 0.20f) else Color.Transparent
+    val nameColor = when {
+        highlighted -> Color(0xFF34C759)
+        selected -> theme.accentColor
+        else -> theme.onSurface
     }
-
-    val rowBg = if (selected) theme.accentColor.copy(alpha = 0.18f) else Color.Transparent
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(rowBg)
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongClick,
-            )
-            .padding(horizontal = if (isDual) 6.dp else 12.dp, vertical = if (isDual) 6.dp else 8.dp),
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = if (isDual) 6.dp else 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (isDual) 6.dp else 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (isDual) 7.dp else 10.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(if (isDual) 24.dp else 30.dp)
-                .clip(if (selected) CircleShape else RoundedCornerShape(7.dp))
-                .background(if (selected) theme.accentColor else tint.copy(alpha = 0.14f))
-                .clickable(onClick = onIconClick),
+                .size(if (isDual) 28.dp else 34.dp)
+                .clickable(onClick = onToggleSelect),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = if (selected) Icons.Rounded.Check else icon,
-                contentDescription = null,
-                tint = if (selected) Color.White else tint,
-                modifier = Modifier.size(if (isDual) 15.dp else 18.dp),
-            )
+            when {
+                selected -> Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(theme.accentColor),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                }
+
+                category == FileCategory.IMAGE && !entry.isArchiveEntry && !entry.path.startsWith("/data") -> {
+                    AsyncImage(
+                        model = File(entry.path),
+                        contentDescription = entry.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(5.dp)),
+                    )
+                }
+
+                category == FileCategory.APK && !entry.isArchiveEntry -> {
+                    val context = LocalContext.current
+                    val apkIcon by produceState<ImageBitmap?>(initialValue = null, key1 = entry.path) {
+                        value = withContext(Dispatchers.IO) {
+                            ApkIconCache.getApkFileIcon(context, entry.path)
+                        }
+                    }
+                    if (apkIcon != null) {
+                        Image(
+                            bitmap = apkIcon!!,
+                            contentDescription = entry.name,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(5.dp)),
+                        )
+                    } else {
+                        Icon(Icons.Rounded.Android, null, tint = Color(0xFF3FB950), modifier = Modifier.size(if (isDual) 24.dp else 28.dp))
+                    }
+                }
+
+                else -> {
+                    val (icon, tint) = when (category) {
+                        FileCategory.DIRECTORY -> Icons.Rounded.Folder to Color(0xFFF5A623)
+                        FileCategory.SYMLINK -> Icons.Rounded.Link to Color(0xFF2CE6FF)
+                        FileCategory.APK -> Icons.Rounded.Android to Color(0xFF3FB950)
+                        FileCategory.ARCHIVE -> Icons.Rounded.Extension to Color(0xFFFF9800)
+                        FileCategory.IMAGE -> Icons.Rounded.Image to Color(0xFFEC407A)
+                        FileCategory.SCRIPT -> Icons.Rounded.PlayArrow to Color(0xFF3FB950)
+                        FileCategory.CODE -> Icons.Rounded.Code to Color(0xFF42A5F5)
+                        FileCategory.TEXT -> Icons.Rounded.Description to Color(0xFF90A4AE)
+                        FileCategory.AUDIO_VIDEO -> Icons.Rounded.PlayArrow to Color(0xFFAB47BC)
+                        FileCategory.BINARY -> Icons.Rounded.Article to theme.onSurfaceVariant
+                    }
+                    Icon(icon, null, tint = tint, modifier = Modifier.size(if (isDual) 24.dp else 28.dp))
+                }
+            }
         }
 
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.5.dp)) {
             Text(
-                text = if (entry.isSymlink && entry.symlinkTarget != null) {
-                    "${entry.name} → ${entry.symlinkTarget}"
-                } else {
-                    entry.name
-                },
-                color = theme.onSurface,
-                fontSize = if (isDual) 11.5.sp else 13.5.sp,
-                fontWeight = if (entry.isDirectory) FontWeight.Medium else FontWeight.Normal,
-                maxLines = 1,
+                text = entry.name,
+                color = nameColor,
+                fontSize = if (isDual) 12.5.sp else 13.5.sp,
+                fontWeight = if (highlighted) FontWeight.Medium else FontWeight.Normal,
+                lineHeight = if (isDual) 15.sp else 17.sp,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            val meta = buildString {
+            val meta = if (isDual) {
                 if (!entry.isDirectory) {
-                    append(FileSystemEngine.formatFileSize(entry.size))
-                } else {
-                    append(entry.octalMode)
-                }
-                if (!isDual) {
-                    append(" · ")
-                    append(entry.permissions)
-                    if (entry.lastModified > 0L) {
-                        append(" · ")
-                        append(FileSystemEngine.formatTimestamp(entry.lastModified))
+                    buildString {
+                        if (entry.permissions.isNotBlank() && !entry.isArchiveEntry) {
+                            append(entry.permissions)
+                            append("  ")
+                        }
+                        append(FileSystemEngine.formatShortSize(entry.size))
                     }
-                } else if (!entry.isDirectory) {
-                    append(" · ")
-                    append(entry.octalMode)
+                } else {
+                    if (entry.lastModified > 0L) FileSystemEngine.formatShortTimestamp(entry.lastModified) else ""
+                }
+            } else {
+                buildString {
+                    if (entry.lastModified > 0L) {
+                        append(FileSystemEngine.formatShortTimestamp(entry.lastModified))
+                    }
+                    if (entry.permissions.isNotBlank() && !entry.isArchiveEntry) {
+                        if (isNotEmpty()) append("  ")
+                        append(entry.permissions)
+                    }
+                    if (!entry.isDirectory) {
+                        if (isNotEmpty()) append("  ")
+                        append(FileSystemEngine.formatShortSize(entry.size))
+                    }
                 }
             }
             Text(
                 text = meta,
-                color = theme.onSurfaceVariant,
-                fontSize = if (isDual) 9.sp else 10.5.sp,
+                color = if (highlighted) Color(0xFF34C759).copy(alpha = 0.8f) else theme.onSurfaceVariant,
+                fontSize = if (isDual) 9.sp else 10.sp,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -841,138 +1409,20 @@ private fun FileEntryRow(
 }
 
 @Composable
-private fun FileManagerBottomActionBar(
-    state: FileManagerUiState,
-    theme: FileManagerTheme,
-    onNewItemDialog: (NewItemKind) -> Unit,
-    onSelectAll: () -> Unit,
-    onInvertSelection: () -> Unit,
-    onClearSelection: () -> Unit,
-    onCopyToOther: () -> Unit,
-    onMoveToOther: () -> Unit,
-    onDeleteSelected: () -> Unit,
-    onRenameOrBatch: () -> Unit,
-    onPermissionsSelected: () -> Unit,
-    onCompressSelected: () -> Unit,
-    onCompareSelected: () -> Unit,
-    onPropertiesSelected: () -> Unit,
-    onSortDialog: () -> Unit,
-    onToggleHidden: () -> Unit,
-    onOpenTerminalHere: () -> Unit,
-) {
-    val active = state.activePaneState
-    val hasSelection = active.selectedPaths.isNotEmpty()
-    val inArchive = active.archive != null
-    var showNewMenu by remember { mutableStateOf(false) }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(theme.cardColor)
-            .border(0.75.dp, theme.borderColor, RoundedCornerShape(14.dp))
-            .padding(horizontal = 6.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        if (showNewMenu) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                ToolChip(Icons.Rounded.Folder, stringResource(R.string.fm_new_folder), theme.cardHighColor, theme.borderColor, theme.onSurface) {
-                    showNewMenu = false
-                    onNewItemDialog(NewItemKind.FOLDER)
-                }
-                ToolChip(Icons.Rounded.Description, stringResource(R.string.fm_new_file), theme.cardHighColor, theme.borderColor, theme.onSurface) {
-                    showNewMenu = false
-                    onNewItemDialog(NewItemKind.FILE)
-                }
-                ToolChip(Icons.Rounded.Link, stringResource(R.string.fm_new_symlink), theme.cardHighColor, theme.borderColor, theme.onSurface) {
-                    showNewMenu = false
-                    onNewItemDialog(NewItemKind.SYMLINK)
-                }
-            }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (hasSelection) {
-                BottomActionButton(
-                    icon = if (inArchive) Icons.Rounded.Restore else Icons.Rounded.ContentCopy,
-                    label = stringResource(if (inArchive) R.string.fm_extract_to_other else R.string.fm_copy_to_other),
-                    tint = theme.accentColor,
-                    onClick = onCopyToOther,
-                )
-                if (!inArchive) {
-                    BottomActionButton(Icons.Rounded.DriveFileMove, stringResource(R.string.fm_move_to_other), theme.onSurface, onMoveToOther)
-                }
-                BottomActionButton(Icons.Rounded.DeleteOutline, stringResource(R.string.fm_delete), theme.errorColor, onDeleteSelected)
-                if (!inArchive) {
-                    BottomActionButton(
-                        Icons.Rounded.Edit,
-                        stringResource(if (active.selectedPaths.size > 1) R.string.fm_batch_rename else R.string.fm_rename),
-                        theme.onSurface,
-                        onRenameOrBatch,
-                    )
-                    BottomActionButton(Icons.Rounded.Tune, stringResource(R.string.fm_permissions), theme.onSurface, onPermissionsSelected)
-                    BottomActionButton(Icons.Rounded.Backup, stringResource(R.string.fm_compress), theme.onSurface, onCompressSelected)
-                    BottomActionButton(Icons.Rounded.Code, stringResource(R.string.fm_compare), theme.onSurface, onCompareSelected)
-                    if (active.selectedPaths.size == 1) {
-                        BottomActionButton(Icons.Rounded.Info, stringResource(R.string.fm_properties), theme.onSurface, onPropertiesSelected)
-                    }
-                }
-                BottomActionButton(Icons.Rounded.Close, stringResource(R.string.fm_clear_selection), theme.onSurfaceVariant, onClearSelection)
-            } else {
-                if (!inArchive) {
-                    BottomActionButton(Icons.Rounded.Add, stringResource(R.string.fm_new_item), theme.accentColor) {
-                        showNewMenu = !showNewMenu
-                    }
-                }
-                BottomActionButton(Icons.Rounded.Check, stringResource(R.string.fm_select_all), theme.onSurface, onSelectAll)
-                BottomActionButton(Icons.Rounded.MoreVert, stringResource(R.string.fm_invert_selection), theme.onSurface, onInvertSelection)
-                BottomActionButton(Icons.Rounded.Sort, stringResource(R.string.fm_sort), theme.onSurface, onSortDialog)
-                BottomActionButton(
-                    icon = if (active.showHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                    label = stringResource(R.string.fm_show_hidden),
-                    tint = if (active.showHidden) theme.accentColor else theme.onSurfaceVariant,
-                    onClick = onToggleHidden,
-                )
-                BottomActionButton(Icons.Rounded.Terminal, stringResource(R.string.fm_open_in_terminal), theme.rootColor, onOpenTerminalHere)
-            }
-        }
-    }
-}
-
-@Composable
-private fun BottomActionButton(
-    icon: ImageVector,
+private fun MiniActionPill(
     label: String,
-    tint: Color,
+    color: Color,
     onClick: () -> Unit,
 ) {
-    Column(
+    Text(
+        text = label,
+        color = color,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.SemiBold,
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(6.dp))
+            .background(color.copy(alpha = 0.14f))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(18.dp))
-        Text(
-            text = label,
-            color = tint,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            softWrap = false,
-        )
-    }
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    )
 }

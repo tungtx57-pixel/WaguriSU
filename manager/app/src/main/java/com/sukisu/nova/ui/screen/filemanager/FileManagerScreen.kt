@@ -9,6 +9,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
@@ -29,6 +32,7 @@ fun FileManagerScreen() {
     val context = LocalContext.current
     val viewModel = viewModel<FileManagerViewModel>()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var lastTermBackMs by remember { mutableLongStateOf(0L) }
 
     LaunchedEffect(state.toastMessage) {
         val msg = state.toastMessage ?: return@LaunchedEffect
@@ -44,9 +48,17 @@ fun FileManagerScreen() {
 
     val handleBack: () -> Unit = {
         when {
+            state.scriptRunner?.showPreferences == true -> viewModel.setTerminalPreferencesOpen(false)
             state.scriptRunner != null -> {
-                if (state.scriptRunner?.isRunning == true) {
-                    viewModel.stopRunningScript()
+                val runner = state.scriptRunner!!
+                if (runner.isRunning && state.terminalPrefs.doubleConfirmExit) {
+                    val now = System.currentTimeMillis()
+                    if (now - lastTermBackMs < 2000L) {
+                        viewModel.closeScriptRunner()
+                    } else {
+                        lastTermBackMs = now
+                        Toast.makeText(context, R.string.fm_term_exit_again, Toast.LENGTH_SHORT).show()
+                    }
                 } else {
                     viewModel.closeScriptRunner()
                 }
@@ -56,13 +68,29 @@ fun FileManagerScreen() {
             state.diffViewer != null -> viewModel.closeDiffViewer()
             state.imageViewer != null -> viewModel.closeImageViewer()
             state.activeDialog != null -> viewModel.dismissDialog()
+            state.showInstalledApps -> viewModel.closeInstalledApps()
+            state.showDrawer -> viewModel.closeDrawer()
+            state.inlineFilterVisible -> viewModel.toggleInlineFilter()
             state.activePaneState.selectedPaths.isNotEmpty() -> viewModel.clearSelection(state.activePane)
             viewModel.navigateBack(state.activePane) -> Unit
             else -> navigator.pop()
         }
     }
 
-    BackHandler(enabled = state.scriptRunner != null || state.textEditor != null || state.hexViewer != null || state.diffViewer != null || state.imageViewer != null || state.activeDialog != null || state.activePaneState.selectedPaths.isNotEmpty() || state.activePaneState.archive != null || state.activePaneState.backStack.isNotEmpty()) {
+    BackHandler(
+        enabled = state.scriptRunner != null ||
+            state.textEditor != null ||
+            state.hexViewer != null ||
+            state.diffViewer != null ||
+            state.imageViewer != null ||
+            state.activeDialog != null ||
+            state.showInstalledApps ||
+            state.showDrawer ||
+            state.inlineFilterVisible ||
+            state.activePaneState.selectedPaths.isNotEmpty() ||
+            state.activePaneState.archive != null ||
+            state.activePaneState.backStack.isNotEmpty(),
+    ) {
         handleBack()
     }
 
@@ -71,18 +99,19 @@ fun FileManagerScreen() {
             when {
                 state.scriptRunner != null -> FileManagerScriptRunnerOverlay(
                     runner = state.scriptRunner!!,
+                    prefs = state.terminalPrefs,
+                    expansionPackLabel = state.expansionPackLabel,
                     theme = theme,
                     topPadding = topPadding,
-                    onSendInput = viewModel::sendScriptInput,
+                    onSendBytes = viewModel::sendTerminalBytes,
+                    onSendText = viewModel::sendTerminalText,
+                    onResizeTerminal = viewModel::resizeTerminal,
+                    onGetPlainText = viewModel::getTerminalPlainText,
+                    onUpdatePrefs = viewModel::updateTerminalPreferences,
+                    onSetPreferencesOpen = viewModel::setTerminalPreferencesOpen,
                     onStop = viewModel::stopRunningScript,
                     onRerun = viewModel::rerunScript,
-                    onCopyOutput = { text ->
-                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        cm?.setPrimaryClip(ClipData.newPlainText("WaguriSU Script Output", text))
-                        Toast.makeText(context, R.string.fm_script_copied, Toast.LENGTH_SHORT).show()
-                    },
                     onSaveLog = viewModel::saveScriptOutput,
-                    onClear = viewModel::clearScriptOutput,
                     onClose = viewModel::closeScriptRunner,
                 )
 
@@ -121,25 +150,49 @@ fun FileManagerScreen() {
                     onClose = viewModel::closeImageViewer,
                 )
 
+                state.showInstalledApps -> FileManagerInstalledAppsOverlay(
+                    apps = state.installedApps,
+                    isLoading = state.installedAppsLoading,
+                    theme = theme,
+                    topPadding = topPadding,
+                    onRefresh = viewModel::openInstalledApps,
+                    onSelectApp = viewModel::openInstalledAppDetail,
+                    onClose = viewModel::closeInstalledApps,
+                )
+
                 else -> FileManagerDualPaneContent(
                     state = state,
                     theme = theme,
                     visibleEntriesFor = viewModel::visibleEntries,
                     onSelectPane = viewModel::setActivePane,
+                    onOpenDrawer = viewModel::openDrawer,
+                    onCloseDrawer = viewModel::closeDrawer,
                     onToggleRoot = viewModel::setRootEnabled,
                     onToggleDualPane = viewModel::toggleDualPane,
                     onSwapPanes = viewModel::swapPanes,
                     onSyncOpposite = viewModel::syncActiveToOpposite,
                     onRemount = viewModel::remount,
+                    onRefresh = viewModel::refreshBoth,
+                    onJumpPathDialog = {
+                        viewModel.openDialog(FileManagerDialog.JumpToPath(state.activePaneState.currentPath))
+                    },
+                    onJumpToPath = viewModel::jumpToPath,
                     onOpenBookmarks = { viewModel.openDialog(FileManagerDialog.Bookmarks) },
+                    onAddBookmark = viewModel::addCurrentBookmark,
+                    onSetAsHome = { viewModel.setHomeDirectory() },
+                    onGoHome = viewModel::goHome,
                     onOpenSearch = { viewModel.openDialog(FileManagerDialog.Search()) },
-                    onOpenAppExtractor = { viewModel.openAppExtractor(false) },
-                    onOpenTerminalHere = {
+                    onOpenInstalledApps = viewModel::openInstalledApps,
+                    onOpenTextEditorBlank = viewModel::openTextEditorBlank,
+                    onOpenTerminalSimulator = {
                         val target = state.activePaneState.let { p ->
                             p.archive?.let { FileSystemEngine.parentOf(it.archivePath) } ?: p.currentPath
                         }
-                        navigator.push(Route.Terminal(initialDir = target))
+                        viewModel.openTerminalSimulator(initialDir = target, asRoot = state.isRootEnabled)
                     },
+                    onToggleInlineFilter = viewModel::toggleInlineFilter,
+                    onNavigateBack = { viewModel.navigateBack(it) },
+                    onNavigateForward = { viewModel.navigateForward(it) },
                     onNavigateUp = { viewModel.navigateUp(it) },
                     onExitArchive = viewModel::exitArchive,
                     onExtractArchiveAll = { archive ->
@@ -159,8 +212,8 @@ fun FileManagerScreen() {
                     onSelectAll = { viewModel.selectAll(state.activePane) },
                     onInvertSelection = { viewModel.invertSelection(state.activePane) },
                     onClearSelection = { viewModel.clearSelection(state.activePane) },
-                    onCopyToOther = { viewModel.copyToOpposite() },
-                    onMoveToOther = { viewModel.moveToOpposite() },
+                    onCopyToOther = { viewModel.openCopyMoveConfirm(isMove = false) },
+                    onMoveToOther = { viewModel.openCopyMoveConfirm(isMove = true) },
                     onDeleteSelected = {
                         val sel = viewModel.selectedOrSingleEntries()
                         if (sel.isNotEmpty()) viewModel.openDialog(FileManagerDialog.DeleteConfirm(sel))
@@ -190,6 +243,7 @@ fun FileManagerScreen() {
                     onNewItemDialog = { kind -> viewModel.openDialog(FileManagerDialog.NewItem(kind)) },
                     onSortDialog = { viewModel.openDialog(FileManagerDialog.SortOptions) },
                     onToggleHidden = viewModel::toggleShowHidden,
+                    onExit = { navigator.pop() },
                     modifier = contentModifier,
                 )
             }
@@ -212,13 +266,20 @@ fun FileManagerScreen() {
                     }
                 },
                 onRunInTerminal = { entry ->
-                    navigator.push(Route.Terminal(initialDir = FileSystemEngine.parentOf(entry.path)))
+                    viewModel.openTerminalSimulator(
+                        initialDir = FileSystemEngine.parentOf(entry.path),
+                        asRoot = state.isRootEnabled,
+                    )
                 },
                 onOpenScriptAction = viewModel::openScriptActionDialog,
                 onUpdateScriptPrefs = viewModel::updateScriptDialogPrefs,
                 onExecuteScript = viewModel::executeScript,
-                onCopyEntry = { viewModel.copyToOpposite(listOf(it)) },
-                onMoveEntry = { viewModel.moveToOpposite(listOf(it)) },
+                onOpenCopyConfirm = { entry -> viewModel.openCopyMoveConfirm(listOf(entry), isMove = false) },
+                onOpenMoveConfirm = { entry -> viewModel.openCopyMoveConfirm(listOf(entry), isMove = true) },
+                onConfirmCopyMove = { entries, isMove ->
+                    if (isMove) viewModel.moveToOpposite(entries) else viewModel.copyToOpposite(entries)
+                },
+                onOpenAs = { entry -> viewModel.openDialog(FileManagerDialog.OpenAs(entry)) },
                 onOpenRename = { viewModel.openDialog(FileManagerDialog.Rename(it)) },
                 onConfirmRename = viewModel::renameEntry,
                 onConfirmBatchRename = viewModel::batchRename,
@@ -237,11 +298,13 @@ fun FileManagerScreen() {
                 onSetSort = viewModel::setSort,
                 onSearch = viewModel::runSearch,
                 onJumpPath = viewModel::jumpToPath,
+                onJumpFromAppDetail = viewModel::jumpFromAppDetail,
                 onAddBookmark = viewModel::addCurrentBookmark,
                 onRemoveBookmark = viewModel::removeCustomBookmark,
                 onToggleAppSystem = { viewModel.openAppExtractor(it) },
                 onExtractApp = viewModel::extractInstalledApp,
                 onInstallApk = { staged -> viewModel.installApk(context, staged) },
+                onInspectApk = viewModel::openApkInspector,
                 onInspectArchiveBrowse = { filePath ->
                     val entry = FileEntry(name = filePath.substringAfterLast('/'), path = filePath, isDirectory = false)
                     viewModel.openArchiveInPane(state.activePane, entry)

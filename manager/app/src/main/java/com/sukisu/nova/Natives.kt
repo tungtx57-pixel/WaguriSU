@@ -139,6 +139,26 @@ object Natives {
 
     external fun getHookType(): String
 
+    /**
+     * Spawn a command attached to a real Linux pseudo-terminal (PTY).
+     * Returns the master PTY file descriptor (>= 0) on success and writes the child PID to [processIdOut].
+     */
+    external fun createPtySubprocess(
+        cmd: String,
+        cwd: String?,
+        args: Array<String>?,
+        envVars: Array<String>?,
+        rows: Int,
+        cols: Int,
+        processIdOut: IntArray,
+    ): Int
+
+    external fun setPtyWindowSize(ptmFd: Int, rows: Int, cols: Int)
+
+    external fun waitForPtyProcess(pid: Int): Int
+
+    external fun killPtyProcess(pid: Int, signal: Int): Int
+
     private const val NON_ROOT_DEFAULT_PROFILE_KEY = "$"
     private const val NOBODY_UID = 9999
 
