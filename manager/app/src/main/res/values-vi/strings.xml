@@ -738,4 +738,10 @@
     <string name="fm_term_exit_again">Nhấn lần nữa để thoát terminal</string>
     <string name="fm_term_process_done">[Hoàn tất (mã %1$d) - nhấn Enter hoặc Thoát]</string>
     <string name="fm_term_paste">Dán</string>
+    <string name="terminal_new_session">Phiên mới</string>
+    <string name="terminal_keep_running">Giữ phiên chạy nền</string>
+    <string name="terminal_acquire_lock">Giữ CPU và Wi-Fi hoạt động</string>
+    <string name="terminal_release_lock">Nhả khóa</string>
+    <string name="terminal_stop_pinned">Dừng các phiên nền</string>
+    <string name="terminal_background_failed">Không thể khởi động dịch vụ Terminal</string>
 </resources>

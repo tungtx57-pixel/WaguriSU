@@ -105,6 +105,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.sukisu.nova.R
 import com.sukisu.nova.ui.viewmodel.FileManagerViewModel
+import com.sukisu.nova.ui.screen.terminal.TerminalSessions
 
 @Composable
 internal fun FmScriptActionDialog(
@@ -343,6 +344,7 @@ internal fun FmScriptActionDialog(
 private class TerminalInputView(context: Context) : View(context) {
     var onTextInput: (String) -> Unit = {}
     var onBytesInput: (ByteArray) -> Unit = {}
+    var onCursorKey: (Char, Int) -> Unit = { _, _ -> }
     var onEnterPressed: () -> Unit = {}
     var onBackspacePressed: () -> Unit = {}
     var onEscapePressed: () -> Unit = {}
@@ -427,6 +429,8 @@ private class TerminalInputView(context: Context) : View(context) {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val modifier = 1 + (if (event.isShiftPressed) 1 else 0) +
+            (if (event.isAltPressed) 2 else 0) + (if (event.isCtrlPressed) 4 else 0)
         when (keyCode) {
             KeyEvent.KEYCODE_BACK,
             KeyEvent.KEYCODE_VOLUME_UP,
@@ -469,27 +473,27 @@ private class TerminalInputView(context: Context) : View(context) {
                 return true
             }
             KeyEvent.KEYCODE_DPAD_UP -> {
-                onTextInput("\u001B[A")
+                onCursorKey('A', modifier)
                 return true
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> {
-                onTextInput("\u001B[B")
+                onCursorKey('B', modifier)
                 return true
             }
             KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                onTextInput("\u001B[C")
+                onCursorKey('C', modifier)
                 return true
             }
             KeyEvent.KEYCODE_DPAD_LEFT -> {
-                onTextInput("\u001B[D")
+                onCursorKey('D', modifier)
                 return true
             }
             KeyEvent.KEYCODE_MOVE_HOME -> {
-                onTextInput("\u001B[H")
+                onCursorKey('H', modifier)
                 return true
             }
             KeyEvent.KEYCODE_MOVE_END -> {
-                onTextInput("\u001B[F")
+                onCursorKey('F', modifier)
                 return true
             }
             KeyEvent.KEYCODE_PAGE_UP -> {
@@ -547,17 +551,21 @@ internal fun MtTerminal(
     state: FileManagerUiState,
     viewModel: FileManagerViewModel,
     topPadding: Dp,
+    sessions: TerminalSessions? = null,
     onClose: () -> Unit,
 ) {
     val runner = state.scriptRunner ?: return
     key(runner.startedAtMs) {
         TerminalSessionScreen(
             runner = runner,
+            sessions = sessions,
             prefs = state.terminalPrefs,
             expansionPackLabel = state.expansionPackLabel,
             topPadding = topPadding,
             onSendBytes = viewModel::sendTerminalBytes,
             onSendText = viewModel::sendTerminalText,
+            onCursorKey = viewModel::sendCursorKey,
+            onPaste = viewModel::pasteTerminal,
             onResizeTerminal = viewModel::resizeTerminal,
             onGetPlainText = viewModel::getTerminalPlainText,
             onUpdatePrefs = viewModel::updateTerminalPreferences,
@@ -566,6 +574,7 @@ internal fun MtTerminal(
             onRerun = viewModel::rerunScript,
             onClear = viewModel::clearScriptOutput,
             onSwitchRoot = viewModel::switchTerminalRoot,
+            onToggleBackground = viewModel::toggleBackground,
             onSaveLog = viewModel::saveScriptOutput,
             onClose = onClose,
         )
@@ -574,12 +583,15 @@ internal fun MtTerminal(
 
 @Composable
 private fun TerminalSessionScreen(
+    sessions: TerminalSessions?,
     runner: ScriptRunnerState,
     prefs: TerminalPreferences,
     expansionPackLabel: String?,
     topPadding: Dp,
     onSendBytes: (ByteArray) -> Unit,
     onSendText: (String) -> Unit,
+    onCursorKey: (Char, Int) -> Unit,
+    onPaste: (String) -> Unit,
     onResizeTerminal: (cols: Int, rows: Int) -> Unit,
     onGetPlainText: () -> String,
     onUpdatePrefs: ((TerminalPreferences) -> TerminalPreferences) -> Unit,
@@ -588,6 +600,7 @@ private fun TerminalSessionScreen(
     onRerun: () -> Unit,
     onClear: () -> Unit,
     onSwitchRoot: () -> Unit,
+    onToggleBackground: () -> Unit,
     onSaveLog: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -651,6 +664,14 @@ private fun TerminalSessionScreen(
     val sendTextFollow: (String) -> Unit = { text ->
         followTerminalBottom = true
         onSendText(text)
+    }
+
+    val sendCursor: (Char, Int) -> Unit = { key, modifier ->
+        followTerminalBottom = true
+        val flags = (modifier - 1) or (if (ctrlActive) 4 else 0) or (if (altActive) 2 else 0)
+        ctrlActive = false
+        altActive = false
+        onCursorKey(key, flags + 1)
     }
 
     val processTypedChar: (Char) -> Unit = { ch ->
@@ -784,6 +805,7 @@ private fun TerminalSessionScreen(
                     view.onTextInput = { text ->
                         for (ch in text) processTypedChar(ch)
                     }
+                    view.onCursorKey = sendCursor
                     view.onBytesInput = sendBytesFollow
                     view.onEnterPressed = {
                         if (!isRunningNow) onClose() else sendBytesFollow(byteArrayOf('\r'.code.toByte()))
@@ -840,9 +862,9 @@ private fun TerminalSessionScreen(
                 ExtraKeyButton("Esc", Modifier.weight(1f)) { sendBytesFollow(byteArrayOf(0x1B.toByte())) }
                 ExtraKeyButton("Tab", Modifier.weight(1f)) { sendBytesFollow(byteArrayOf('\t'.code.toByte())) }
                 ExtraKeyButton("PgUp", Modifier.weight(1f)) { sendTextFollow("\u001B[5~") }
-                ExtraKeyButton("Home", Modifier.weight(1f)) { sendTextFollow("\u001B[H") }
-                ExtraKeyButton("▲", Modifier.weight(1f)) { sendTextFollow("\u001B[A") }
-                ExtraKeyButton("End", Modifier.weight(1f)) { sendTextFollow("\u001B[F") }
+                ExtraKeyButton("Home", Modifier.weight(1f)) { sendCursor('H', 1) }
+                ExtraKeyButton("▲", Modifier.weight(1f)) { sendCursor('A', 1) }
+                ExtraKeyButton("End", Modifier.weight(1f)) { sendCursor('F', 1) }
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -866,6 +888,30 @@ private fun TerminalSessionScreen(
                             leadingIcon = { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = Color(0xFFFF7B72)) },
                             onClick = { menuExpanded = false; requestExit() },
                         )
+                        if (runner.isRunning) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.terminal_keep_running), color = Color.White) },
+                                trailingIcon = { Switch(checked = runner.pinned, onCheckedChange = null) },
+                                onClick = { menuExpanded = false; onToggleBackground() },
+                            )
+                        }
+                        if (sessions != null) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.terminal_new_session), color = Color.White) },
+                                onClick = {
+                                    menuExpanded = false
+                                    sessions.open(runner.workingDir, runner.asRoot)
+                                },
+                            )
+                            if (sessions.ids.size > 1) {
+                                sessions.ids.forEach { id ->
+                                    DropdownMenuItem(
+                                        text = { Text("Terminal #$id", color = if (id == sessions.selectedId) Color.Cyan else Color.White) },
+                                        onClick = { menuExpanded = false; sessions.select(id) },
+                                    )
+                                }
+                            }
+                        }
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.fm_term_prefs), color = Color(0xFFE6EDF3)) },
                             leadingIcon = { Icon(Icons.Rounded.Settings, null, tint = Color(0xFFE6EDF3)) },
@@ -878,7 +924,10 @@ private fun TerminalSessionScreen(
                                 menuExpanded = false
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                 val pasted = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
-                                if (pasted.isNotEmpty()) sendTextFollow(pasted)
+                                if (pasted.isNotEmpty()) {
+                                    followTerminalBottom = true
+                                    onPaste(pasted)
+                                }
                             },
                         )
                         DropdownMenuItem(
@@ -938,9 +987,9 @@ private fun TerminalSessionScreen(
                     altActive = !altActive
                 }
                 ExtraKeyButton("PgDn", Modifier.weight(1f)) { sendTextFollow("\u001B[6~") }
-                ExtraKeyButton("◄", Modifier.weight(1f)) { sendTextFollow("\u001B[D") }
-                ExtraKeyButton("▼", Modifier.weight(1f)) { sendTextFollow("\u001B[B") }
-                ExtraKeyButton("►", Modifier.weight(1f)) { sendTextFollow("\u001B[C") }
+                ExtraKeyButton("◄", Modifier.weight(1f)) { sendCursor('D', 1) }
+                ExtraKeyButton("▼", Modifier.weight(1f)) { sendCursor('B', 1) }
+                ExtraKeyButton("►", Modifier.weight(1f)) { sendCursor('C', 1) }
                 ExtraKeyButton("Im", Modifier.weight(1f)) {
                     if (isImeVisible) hideKeyboard() else showKeyboard()
                 }

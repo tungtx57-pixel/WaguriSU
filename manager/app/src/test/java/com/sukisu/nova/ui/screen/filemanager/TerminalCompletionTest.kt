@@ -35,4 +35,41 @@ class TerminalCompletionTest {
             assertEquals(message, snap.rows[snap.scrollbackCount + snap.cursorRow].text.trimEnd())
         }
     }
+
+    @Test
+    fun cursorAndPasteModesSwitchAtRuntime() {
+        val term = Vt100TerminalEmulator()
+        assertEquals("\u001b[A", term.cursorKey('A'))
+        term.appendText("\u001b[?1;2004h")
+        assertEquals("\u001bOA", term.cursorKey('A'))
+        assertEquals("\u001b[1;5C", term.cursorKey('C', 5))
+        assertEquals("\u001b[200~a\rb\rc\u001b[201~", term.paste("a\r\nb\nc\u001b\u009b"))
+        term.appendText("\u001b[?1;2004l")
+        assertEquals("\u001b[D", term.cursorKey('D'))
+        assertEquals("A\rB", term.paste("A\nB"))
+    }
+
+    @Test
+    fun reportsPositionAndDimensionsAcrossReads() {
+        val replies = mutableListOf<String>()
+        val term = Vt100TerminalEmulator(80, 24, reply = { replies.add(it) })
+        term.appendText("\u001b[3;7H\u001b[")
+        term.appendText("6n\u001b[5n\u001b[18t")
+        assertEquals(listOf("\u001b[3;7R", "\u001b[0n", "\u001b[8;24;80t"), replies)
+    }
+
+    @Test
+    fun distinguishesSignalsFromShellExitCodes() {
+        assertEquals(message, terminalCompletion(0))
+        assertEquals("[Process completed (signal 2) - press Enter]", terminalCompletion(-2))
+        assertEquals("[Process completed (error 130) - press Enter]", terminalCompletion(130))
+    }
+
+    @Test
+    fun preservesExitCodeAndRefusesMissingDirectory() {
+        fun run(dir: String, command: String): Int =
+            ProcessBuilder("sh", "-c", foregroundCommand(dir, command)).start().waitFor()
+        assertEquals(37, run("'.'", "exec sh -c 'exit 37'"))
+        assertTrue(run("'/does-not-exist-wagurisu-test'", "exit 0") != 0)
+    }
 }

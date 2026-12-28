@@ -2084,4 +2084,10 @@
     <string name="fm_term_exit_again">再按一次結束終端機</string>
     <string name="fm_term_process_done">[程序已結束 (結束碼 %1$d) - 按 Enter 或結束]</string>
     <string name="fm_term_paste">貼上</string>
+    <string name="terminal_new_session">新增工作階段</string>
+    <string name="terminal_keep_running">讓工作階段在背景執行</string>
+    <string name="terminal_acquire_lock">保持 CPU 和 Wi-Fi 喚醒</string>
+    <string name="terminal_release_lock">釋放鎖定</string>
+    <string name="terminal_stop_pinned">停止背景工作階段</string>
+    <string name="terminal_background_failed">無法啟動終端機服務</string>
 </resources>

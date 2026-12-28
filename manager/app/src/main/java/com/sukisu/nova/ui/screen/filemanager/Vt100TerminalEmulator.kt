@@ -31,6 +31,7 @@ internal class Vt100TerminalEmulator(
     initialCols: Int = 56,
     initialRows: Int = 32,
     private val maxScrollback: Int = 2000,
+    private val reply: (String) -> Unit = {},
 ) {
     private companion object {
         const val ATTR_BOLD = 1
@@ -153,6 +154,25 @@ internal class Vt100TerminalEmulator(
 
     private var cursorRow = 0
     private var cursorCol = 0
+    private var applicationCursor = false
+    private var bracketedPaste = false
+
+    fun cursorKey(key: Char, modifier: Int = 1): String = synchronized(lock) {
+        when {
+            modifier > 1 -> "\u001b[1;$modifier$key"
+            applicationCursor -> "\u001bO$key"
+            else -> "\u001b[$key"
+        }
+    }
+
+    fun paste(text: String): String {
+        val clean = text.filterNot { it == '\u001b' || it in '\u0080'..'\u009f' }
+            .replace("\r\n", "\r").replace('\n', '\r')
+        return if (clean.isNotEmpty() && synchronized(lock) { bracketedPaste }) {
+            "\u001b[200~$clean\u001b[201~"
+        } else clean
+    }
+
     private var cursorVisible = true
     private var wrapPending = false
     private var autoWrap = true
@@ -191,6 +211,8 @@ internal class Vt100TerminalEmulator(
         cursorRow = 0
         cursorCol = 0
         cursorVisible = true
+        applicationCursor = false
+        bracketedPaste = false
         wrapPending = false
         autoWrap = true
         scrollTop = 0
@@ -351,6 +373,8 @@ internal class Vt100TerminalEmulator(
         pendingByteLen = 0
         pendingHighSurrogate = '\u0000'
         cursorVisible = true
+        applicationCursor = false
+        bracketedPaste = false
         autoWrap = true
         scrollTop = 0
         scrollBottom = rows - 1
@@ -480,12 +504,36 @@ internal class Vt100TerminalEmulator(
     }
 
     private fun dispatchCsi(rawParams: String, finalChar: Char) {
+        // Replies are input to the foreground program, never printable output.
+        if (finalChar == 'n') {
+            when (rawParams) {
+                "5" -> reply("\u001b[0n")
+                "6", "?6" -> {
+                    val prefix = if (rawParams.startsWith("?")) "?" else ""
+                    reply("\u001b[$prefix${cursorRow + 1};${cursorCol + 1}R")
+                }
+            }
+            return
+        }
+        if (finalChar == 'c') {
+            when (rawParams) {
+                "", "0" -> reply("\u001b[?1;2c")
+                ">", ">0" -> reply("\u001b[>41;320;0c")
+            }
+            return
+        }
+        if (finalChar == 't' && rawParams == "18") {
+            reply("\u001b[8;${rows};${cols}t")
+            return
+        }
         if (rawParams.startsWith("?")) {
             val codes = parseParams(rawParams.substring(1))
             if (finalChar == 'h' || finalChar == 'l') {
                 val enable = finalChar == 'h'
                 for (code in codes) {
                     when (code) {
+                        1 -> applicationCursor = enable
+                        2004 -> bracketedPaste = enable
                         25 -> cursorVisible = enable
                         7 -> autoWrap = enable
                         47, 1047, 1049 -> switchAltScreen(enable, saveRestore = code == 1049)

@@ -8,6 +8,8 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sukisu.nova.R
+import com.sukisu.nova.ui.screen.filemanager.terminalCompletion
+import com.sukisu.nova.ui.screen.terminal.TerminalService
 import com.sukisu.nova.ksuApp
 import com.sukisu.nova.ui.screen.filemanager.ApkInspector
 import com.sukisu.nova.ui.screen.filemanager.ArchiveEngine
@@ -60,7 +62,10 @@ import java.nio.charset.Charset
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
-class FileManagerViewModel(private val terminalDir: String? = null) : ViewModel() {
+class FileManagerViewModel(
+    private val terminalDir: String? = null,
+    private val initialRoot: Boolean? = null,
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(FileManagerUiState())
     val uiState: StateFlow<FileManagerUiState> = _uiState.asStateFlow()
@@ -69,7 +74,8 @@ class FileManagerViewModel(private val terminalDir: String? = null) : ViewModel(
     private val listingJobs = mutableMapOf<PaneSide, Job>()
     private var searchJob: Job? = null
 
-    private val terminalEmulator = Vt100TerminalEmulator(initialCols = 56, initialRows = 32)
+    private val pinToken = Any()
+    private val terminalEmulator = Vt100TerminalEmulator(initialCols = 56, initialRows = 32, reply = ::sendTerminalText)
     private var scriptJob: Job? = null
     private var snapshotTickerJob: Job? = null
     private var ptyResizeJob: Job? = null
@@ -98,7 +104,7 @@ class FileManagerViewModel(private val terminalDir: String? = null) : ViewModel(
         viewModelScope.launch {
             if (terminalDir != null) {
                 val (root, dir, pack) = withContext(Dispatchers.IO) {
-                    val root = runCatching { rootAvailable() }.getOrDefault(false)
+                    val root = initialRoot != false && runCatching { rootAvailable() }.getOrDefault(false)
                     val dir = terminalDir.takeIf { it.startsWith("/") && (root || File(it).canRead()) }
                         ?: if (root) "/" else ksuApp.filesDir.absolutePath
                     Triple(root, dir, ScriptExecutionEngine.detectExpansionPack())
@@ -1906,26 +1912,42 @@ class FileManagerViewModel(private val terminalDir: String? = null) : ViewModel(
         scriptJob = viewModelScope.launch {
             val cols = lastTerminalCols
             val rows = lastTerminalRows
-            val launchResult = withContext(Dispatchers.IO) {
-                if (isInteractive) {
-                    ScriptExecutionEngine.launchInteractiveShell(
-                        workingDir = workingDir,
-                        asRoot = asRoot,
-                        envMode = envMode,
-                        rows = rows,
-                        cols = cols,
-                    )
-                } else {
-                    ScriptExecutionEngine.launchScript(
-                        scriptPath = scriptPath,
-                        workingDir = workingDir,
-                        envMode = envMode,
-                        asRoot = asRoot,
-                        rcMode = rcMode,
-                        rows = rows,
-                        cols = cols,
-                    )
+            // Closing a tab during a blocking launch must not leave an unowned shell.
+            var pending: ScriptExecutionEngine.TerminalSessionHandle? = null
+            val launchResult = try {
+                withContext(Dispatchers.IO) {
+                    val result = if (isInteractive) {
+                        ScriptExecutionEngine.launchInteractiveShell(
+                            workingDir = workingDir,
+                            asRoot = asRoot,
+                            envMode = envMode,
+                            rows = rows,
+                            cols = cols,
+                        )
+                    } else {
+                        ScriptExecutionEngine.launchScript(
+                            scriptPath = scriptPath,
+                            workingDir = workingDir,
+                            envMode = envMode,
+                            asRoot = asRoot,
+                            rcMode = rcMode,
+                            rows = rows,
+                            cols = cols,
+                        )
+                    }
+                    pending = result.getOrNull()
+                    result
                 }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                pending?.let { abandoned ->
+                    withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+                        abandoned.kill()
+                        abandoned.close()
+                        abandoned.waitFor()
+                        ScriptExecutionEngine.cleanupTempFiles(abandoned.tempFilesToClean, asRoot)
+                    }
+                }
+                throw cancelled
             }
 
             if (launchResult.isFailure) {
@@ -1963,7 +1985,7 @@ class FileManagerViewModel(private val terminalDir: String? = null) : ViewModel(
 
             val exitCode = withContext(Dispatchers.IO) {
                 // Descendants may inherit the slave PTY after the foreground process exits.
-                val exit = async(Dispatchers.IO) { runCatching { handle.waitFor() }.getOrDefault(-1) }
+                val exit = async(Dispatchers.IO) { runCatching { handle.waitFor() }.getOrDefault(Int.MIN_VALUE) }
                 val buf = ByteArray(4096)
                 var waitingReady = handle.awaitReadyMarker
                 val bootBuf = ByteArrayOutputStream()
@@ -2020,6 +2042,7 @@ class FileManagerViewModel(private val terminalDir: String? = null) : ViewModel(
             }
 
             if (activeSession !== handle) return@launch
+            TerminalService.unpin(pinToken)
             activeSession = null
             scriptTempFiles = emptyList()
             viewModelScope.launch(Dispatchers.IO) {
@@ -2028,12 +2051,7 @@ class FileManagerViewModel(private val terminalDir: String? = null) : ViewModel(
             snapshotTickerJob?.cancel()
             val curState = _uiState.value.scriptRunner
             if (curState != null && !curState.wasStopped) {
-                val doneLine = if (exitCode == 0) {
-                    "[Process completed - press Enter]"
-                } else {
-                    ksuApp.getString(R.string.fm_term_process_done, exitCode)
-                }
-                terminalEmulator.finishProcess(doneLine)
+                terminalEmulator.finishProcess(terminalCompletion(exitCode))
             }
             publishTerminalSnapshot()
 
@@ -2043,6 +2061,7 @@ class FileManagerViewModel(private val terminalDir: String? = null) : ViewModel(
                 state.copy(
                     scriptRunner = cur.copy(
                         isRunning = false,
+                        pinned = false,
                         exitCode = exitCode,
                         finishedAtMs = System.currentTimeMillis(),
                     ),
@@ -2070,6 +2089,14 @@ class FileManagerViewModel(private val terminalDir: String? = null) : ViewModel(
         }
     }
 
+    fun sendCursorKey(key: Char, modifier: Int) {
+        sendTerminalText(terminalEmulator.cursorKey(key, modifier))
+    }
+
+    fun pasteTerminal(text: String) {
+        sendTerminalText(terminalEmulator.paste(text))
+    }
+
     fun sendTerminalBytes(bytes: ByteArray) {
         val handle = activeSession ?: return
         if (bytes.isEmpty()) return
@@ -2090,11 +2117,24 @@ class FileManagerViewModel(private val terminalDir: String? = null) : ViewModel(
 
     fun getTerminalPlainText(): String = terminalEmulator.plainText()
 
+    fun toggleBackground() {
+        val runner = _uiState.value.scriptRunner ?: return
+        if (!runner.isRunning || activeSession == null) return
+        if (runner.pinned) {
+            TerminalService.unpin(pinToken)
+        } else if (!TerminalService.pin(pinToken, ::stopRunningScript)) {
+            showToast(ksuApp.getString(R.string.terminal_background_failed))
+            return
+        }
+        _uiState.update { it.copy(scriptRunner = it.scriptRunner?.copy(pinned = !runner.pinned)) }
+    }
+
     fun stopRunningScript() {
         stopScriptProcessInternal(markStopped = true)
     }
 
     private fun stopScriptProcessInternal(markStopped: Boolean) {
+        TerminalService.unpin(pinToken)
         val handle = activeSession
         val asRoot = scriptAsRoot
         val temps = scriptTempFiles
@@ -2117,6 +2157,7 @@ class FileManagerViewModel(private val terminalDir: String? = null) : ViewModel(
                     scriptRunner = cur.copy(
                         isRunning = false,
                         wasStopped = true,
+                        pinned = false,
                         finishedAtMs = System.currentTimeMillis(),
                     ),
                 )
@@ -2181,6 +2222,7 @@ class FileManagerViewModel(private val terminalDir: String? = null) : ViewModel(
     }
 
     override fun onCleared() {
+        TerminalService.unpin(pinToken)
         val handle = activeSession
         val asRoot = scriptAsRoot
         val temps = scriptTempFiles

@@ -77,7 +77,7 @@ fun FileManagerScreen() {
     val body: @Composable (FileManagerTheme, Dp, Modifier) -> Unit = { theme, topPadding, contentModifier ->
         ProvideFmMaterialTheme(theme) {
             when {
-                state.scriptRunner != null -> MtTerminal(state, viewModel, topPadding, viewModel::closeScriptRunner)
+                state.scriptRunner != null -> MtTerminal(state, viewModel, topPadding, onClose = viewModel::closeScriptRunner)
 
                 state.textEditor != null -> FileManagerTextEditorOverlay(
                     editor = state.textEditor!!,
@@ -152,7 +152,8 @@ fun FileManagerScreen() {
                         val target = state.activePaneState.let { p ->
                             p.archive?.let { FileSystemEngine.parentOf(it.archivePath) } ?: p.currentPath
                         }
-                        viewModel.openTerminalSimulator(initialDir = target, asRoot = state.isRootEnabled)
+                        viewModel.closeDrawer()
+                        navigator.push(Route.Terminal(target, state.isRootEnabled))
                     },
                     onToggleInlineFilter = viewModel::toggleInlineFilter,
                     onNavigateBack = { viewModel.navigateBack(it) },
@@ -230,10 +231,8 @@ fun FileManagerScreen() {
                     }
                 },
                 onRunInTerminal = { entry ->
-                    viewModel.openTerminalSimulator(
-                        initialDir = FileSystemEngine.parentOf(entry.path),
-                        asRoot = state.isRootEnabled,
-                    )
+                    viewModel.dismissDialog()
+                    navigator.push(Route.Terminal(FileSystemEngine.parentOf(entry.path), state.isRootEnabled))
                 },
                 onOpenScriptAction = viewModel::openScriptActionDialog,
                 onUpdateScriptPrefs = viewModel::updateScriptDialogPrefs,

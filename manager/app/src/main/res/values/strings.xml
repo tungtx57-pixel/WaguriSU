@@ -2305,4 +2305,10 @@
     <string name="fm_term_exit_again">Press again to exit terminal</string>
     <string name="fm_term_process_done">[Process completed (code %1$d) - press Enter or Exit]</string>
     <string name="fm_term_paste">Paste</string>
+    <string name="terminal_new_session">New session</string>
+    <string name="terminal_keep_running">Keep session running in background</string>
+    <string name="terminal_acquire_lock">Keep CPU and Wi-Fi awake</string>
+    <string name="terminal_release_lock">Release locks</string>
+    <string name="terminal_stop_pinned">Stop background sessions</string>
+    <string name="terminal_background_failed">Unable to start the terminal service</string>
 </resources>
