@@ -11,12 +11,20 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sukisu.nova.R
-import com.sukisu.nova.ui.LocalUiMode
-import com.sukisu.nova.ui.UiMode
+import com.sukisu.nova.ui.theme.isInDarkTheme
 import com.sukisu.nova.ui.navigation3.LocalNavigator
 import com.sukisu.nova.ui.navigation3.Route
 import com.sukisu.nova.ui.screen.flash.FlashIt
@@ -74,7 +82,25 @@ fun FileManagerScreen() {
         handleBack()
     }
 
-    val body: @Composable (FileManagerTheme, Dp, Modifier) -> Unit = { theme, topPadding, contentModifier ->
+    val dark = isInDarkTheme()
+    val theme = FileManagerTheme(
+        isDark = dark,
+        accentColor = if (dark) Color(0xFF448AFF) else Color(0xFF1565C0),
+        rootColor = if (dark) Color(0xFFFFAB40) else Color(0xFFA04B00),
+        surfaceColor = if (dark) Color(0xFF303030) else Color.White,
+        dialogColor = if (dark) Color(0xFF424242) else Color.White,
+        cardColor = if (dark) Color(0xFF151515) else Color(0xFFF7F7F7),
+        cardHighColor = if (dark) Color(0xFF383838) else Color(0xFFEEEEEE),
+        borderColor = if (dark) Color(0xFF222222) else Color(0xFFBBBBBB),
+        onSurface = if (dark) Color(0xFFDDDDDD) else Color(0xFF222222),
+        onSurfaceVariant = if (dark) Color(0xFFA9A9A9) else Color(0xFF686868),
+        errorColor = if (dark) Color(0xFFFF665C) else Color(0xFFC62828),
+    )
+    val topPadding = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
+    val contentModifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+    Box(Modifier.fillMaxSize().background(theme.surfaceColor)) {
+        Box(Modifier.fillMaxWidth().height(topPadding).background(theme.cardColor))
+
         ProvideFmMaterialTheme(theme) {
             when {
                 state.scriptRunner != null -> MtTerminal(state, viewModel, topPadding, onClose = viewModel::closeScriptRunner)
@@ -274,26 +300,5 @@ fun FileManagerScreen() {
                 },
             )
         }
-    }
-
-    when (LocalUiMode.current) {
-        UiMode.KaoriosMiuix -> FileManagerKaoriosMiuix(
-            state = state,
-            onBack = { navigator.pop() },
-            onRefresh = viewModel::refreshBoth,
-            content = body,
-        )
-        UiMode.Miuix -> FileManagerMiuix(
-            state = state,
-            onBack = { navigator.pop() },
-            onRefresh = viewModel::refreshBoth,
-            content = body,
-        )
-        UiMode.Material -> FileManagerMaterial(
-            state = state,
-            onBack = { navigator.pop() },
-            onRefresh = viewModel::refreshBoth,
-            content = body,
-        )
     }
 }

@@ -2156,7 +2156,7 @@
     <string name="fm_add_bookmark">添加当前目录</string>
     <string name="fm_bookmark_added">已添加书签</string>
     <string name="fm_quick_storage">快捷存储</string>
-    <string name="fm_extract_apps">提取 APK</string>
+    <string name="fm_extract_apps">已安装应用</string>
     <string name="fm_extract_apps_hint">搜索应用名或包名…</string>
     <string name="fm_extract_app_btn">提取</string>
     <string name="fm_extract_app_done">已提取至 %1$s</string>

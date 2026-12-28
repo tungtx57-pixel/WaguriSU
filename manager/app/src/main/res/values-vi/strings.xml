@@ -640,7 +640,7 @@
     <string name="fm_add_bookmark">Lưu thư mục hiện tại</string>
     <string name="fm_bookmark_added">Đã lưu dấu trang</string>
     <string name="fm_quick_storage">Truy cập nhanh</string>
-    <string name="fm_extract_apps">Trích xuất APK</string>
+    <string name="fm_extract_apps">Ứng dụng đã cài</string>
     <string name="fm_extract_apps_hint">Tìm tên ứng dụng hoặc gói…</string>
     <string name="fm_extract_app_btn">Trích xuất</string>
     <string name="fm_extract_app_done">Đã trích xuất tới %1$s</string>

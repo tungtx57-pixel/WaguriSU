@@ -10,6 +10,14 @@ import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.window.Dialog
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -370,7 +378,7 @@ internal fun FileManagerDialogsHost(
                 theme = theme,
                 onDismissRequest = onDismiss,
                 title = { Text(stringResource(R.string.fm_jump_path_title)) },
-                text = { FmTextInput(pathInput, "/", theme) { pathInput = it } },
+                text = { FmTextInput(pathInput, "/", theme, focusAndSelect = true) { pathInput = it } },
                 confirmButton = {
                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         FmDialogTextButton(stringResource(R.string.cancel), theme.onSurfaceVariant, onClick = onDismiss)
@@ -422,125 +430,123 @@ internal fun FileManagerDialogsHost(
             val isRunnable = !e.isDirectory && (
                 FileSystemEngine.isScriptFile(e.name) || e.permissions.contains('x')
                 )
-            FmAlertDialog(
-                theme = theme,
-                onDismissRequest = onDismiss,
-                title = {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(e.name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
-                        val meta = buildString {
-                            if (!e.isDirectory) append(FileSystemEngine.formatShortSize(e.size))
-                            if (e.permissions.isNotBlank() && !e.isArchiveEntry) {
-                                if (isNotEmpty()) append("  ·  ")
-                                append(e.permissions)
-                            }
+            val arrow = if (state.activePane == PaneSide.LEFT) '→' else '←'
+            Dialog(onDismissRequest = onDismiss) {
+                Surface(shape = RoundedCornerShape(2.dp), color = theme.dialogColor) {
+                    Column {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                e.name, fontSize = 12.sp, color = theme.onSurface,
+                                modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            )
+                            Icon(
+                                Icons.Rounded.Close, stringResource(R.string.close),
+                                modifier = Modifier.size(40.dp).clickable(onClick = onDismiss).padding(10.dp),
+                                tint = theme.onSurface,
+                            )
                         }
-                        if (meta.isNotEmpty()) {
-                            Text(meta, fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = theme.onSurfaceVariant)
-                        }
-                    }
-                },
-                text = {
-                    if (inArchive) {
-                        DialogActionRow(Icons.Rounded.DeleteOutline, stringResource(R.string.fm_delete), theme.errorColor) {
-                            onOpenDelete(listOf(e))
-                        }
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            GridActionPair(
-                                leftIcon = Icons.Rounded.ContentCopy,
-                                leftLabel = "${stringResource(R.string.fm_copy_to_other)} →",
-                                leftTint = theme.accentColor,
-                                onLeft = { onOpenCopyConfirm(e) },
-                                rightIcon = Icons.Rounded.DriveFileMove,
-                                rightLabel = "${stringResource(R.string.fm_move_to_other)} →",
-                                rightTint = theme.onSurface,
-                                onRight = { onOpenMoveConfirm(e) },
-                            )
-                            GridActionPair(
-                                leftIcon = Icons.Rounded.DeleteOutline,
-                                leftLabel = stringResource(R.string.fm_delete),
-                                leftTint = theme.errorColor,
-                                onLeft = { onOpenDelete(listOf(e)) },
-                                rightIcon = Icons.Rounded.Edit,
-                                rightLabel = stringResource(R.string.fm_rename),
-                                rightTint = theme.onSurface,
-                                onRight = { onOpenRename(e) },
-                            )
-                            GridActionPair(
-                                leftIcon = Icons.Rounded.Tune,
-                                leftLabel = stringResource(R.string.fm_permissions),
-                                leftTint = theme.onSurface,
-                                onLeft = { onOpenPermissions(listOf(e)) },
-                                rightIcon = Icons.Rounded.Backup,
-                                rightLabel = stringResource(R.string.fm_compress),
-                                rightTint = theme.onSurface,
-                                onRight = { onOpenCompress(listOf(e)) },
-                            )
-                            GridActionPair(
-                                leftIcon = Icons.Rounded.Info,
-                                leftLabel = stringResource(R.string.fm_properties),
-                                leftTint = theme.onSurface,
-                                onLeft = { onOpenProperties(e) },
-                                rightIcon = Icons.Rounded.Share,
-                                rightLabel = stringResource(R.string.fm_share),
-                                rightTint = theme.onSurface,
-                                onRight = { onShare(e) },
-                            )
-                            if (!e.isDirectory) {
-                                GridActionPair(
-                                    leftIcon = when {
-                                        isArchive -> Icons.Rounded.Restore
-                                        isRunnable -> Icons.Rounded.PlayArrow
-                                        else -> Icons.Rounded.Terminal
-                                    },
-                                    leftLabel = when {
-                                        isArchive -> stringResource(R.string.fm_extract_here)
-                                        isRunnable -> stringResource(R.string.fm_script_execute)
-                                        else -> stringResource(R.string.fm_open_in_terminal)
-                                    },
-                                    leftTint = if (isRunnable) theme.rootColor else theme.onSurface,
-                                    onLeft = {
-                                        when {
-                                            isArchive -> onExtractHere(e)
-                                            isRunnable -> onOpenScriptAction(e)
-                                            else -> { onDismiss(); onRunInTerminal(e) }
-                                        }
-                                    },
-                                    rightIcon = Icons.Rounded.ContentCopy,
-                                    rightLabel = stringResource(R.string.fm_copy_path),
-                                    rightTint = theme.onSurface,
-                                    onRight = { onCopyPath(e.path); onDismiss() },
-                                )
-                                GridActionPair(
-                                    leftIcon = Icons.Rounded.OpenInNew,
-                                    leftLabel = stringResource(R.string.fm_open_as),
-                                    leftTint = theme.accentColor,
-                                    onLeft = { onOpenAs(e) },
-                                    rightIcon = Icons.Rounded.Star,
-                                    rightLabel = stringResource(R.string.fm_add_bookmark),
-                                    rightTint = theme.onSurface,
-                                    onRight = { onAddBookmark(); onDismiss() },
-                                )
+                        HorizontalDivider(thickness = 0.5.dp, color = theme.borderColor)
+                        Column(Modifier.verticalScroll(rememberScrollState())) {
+                            if (inArchive) {
+                                DialogActionRow(Icons.Rounded.DeleteOutline, stringResource(R.string.fm_delete), theme.errorColor) {
+                                    onOpenDelete(listOf(e))
+                                }
                             } else {
-                                GridActionPair(
-                                    leftIcon = Icons.Rounded.ContentCopy,
-                                    leftLabel = stringResource(R.string.fm_copy_path),
-                                    leftTint = theme.onSurface,
-                                    onLeft = { onCopyPath(e.path); onDismiss() },
-                                    rightIcon = Icons.Rounded.Star,
-                                    rightLabel = stringResource(R.string.fm_add_bookmark),
-                                    rightTint = theme.onSurface,
-                                    onRight = { onAddBookmark(); onDismiss() },
-                                )
+                                Column {
+                                    GridActionPair(
+                                        leftIcon = Icons.Rounded.ContentCopy,
+                                        leftLabel = stringResource(R.string.fm_copy_to_other).replace('→', arrow),
+                                        leftTint = theme.accentColor,
+                                        onLeft = { onOpenCopyConfirm(e) },
+                                        rightIcon = Icons.Rounded.DriveFileMove,
+                                        rightLabel = stringResource(R.string.fm_move_to_other).replace('→', arrow),
+                                        rightTint = theme.onSurface,
+                                        onRight = { onOpenMoveConfirm(e) },
+                                    )
+                                    GridActionPair(
+                                        leftIcon = Icons.Rounded.DeleteOutline,
+                                        leftLabel = stringResource(R.string.fm_delete),
+                                        leftTint = theme.errorColor,
+                                        onLeft = { onOpenDelete(listOf(e)) },
+                                        rightIcon = Icons.Rounded.Edit,
+                                        rightLabel = stringResource(R.string.fm_rename),
+                                        rightTint = theme.onSurface,
+                                        onRight = { onOpenRename(e) },
+                                    )
+                                    GridActionPair(
+                                        leftIcon = Icons.Rounded.Tune,
+                                        leftLabel = stringResource(R.string.fm_permissions),
+                                        leftTint = theme.onSurface,
+                                        onLeft = { onOpenPermissions(listOf(e)) },
+                                        rightIcon = Icons.Rounded.Backup,
+                                        rightLabel = stringResource(R.string.fm_compress),
+                                        rightTint = theme.onSurface,
+                                        onRight = { onOpenCompress(listOf(e)) },
+                                    )
+                                    GridActionPair(
+                                        leftIcon = Icons.Rounded.Info,
+                                        leftLabel = stringResource(R.string.fm_properties),
+                                        leftTint = theme.onSurface,
+                                        onLeft = { onOpenProperties(e) },
+                                        rightIcon = Icons.Rounded.Share,
+                                        rightLabel = stringResource(R.string.fm_share),
+                                        rightTint = theme.onSurface,
+                                        onRight = { onShare(e) },
+                                    )
+                                    if (!e.isDirectory) {
+                                        GridActionPair(
+                                            leftIcon = when {
+                                                isArchive -> Icons.Rounded.Restore
+                                                isRunnable -> Icons.Rounded.PlayArrow
+                                                else -> Icons.Rounded.Terminal
+                                            },
+                                            leftLabel = when {
+                                                isArchive -> stringResource(R.string.fm_extract_here)
+                                                isRunnable -> stringResource(R.string.fm_script_execute)
+                                                else -> stringResource(R.string.fm_open_in_terminal)
+                                            },
+                                            leftTint = if (isRunnable) theme.rootColor else theme.onSurface,
+                                            onLeft = {
+                                                when {
+                                                    isArchive -> onExtractHere(e)
+                                                    isRunnable -> onOpenScriptAction(e)
+                                                    else -> { onDismiss(); onRunInTerminal(e) }
+                                                }
+                                            },
+                                            rightIcon = Icons.Rounded.ContentCopy,
+                                            rightLabel = stringResource(R.string.fm_copy_path),
+                                            rightTint = theme.onSurface,
+                                            onRight = { onCopyPath(e.path); onDismiss() },
+                                        )
+                                        GridActionPair(
+                                            leftIcon = Icons.Rounded.OpenInNew,
+                                            leftLabel = stringResource(R.string.fm_open_as),
+                                            leftTint = theme.accentColor,
+                                            onLeft = { onOpenAs(e) },
+                                            rightIcon = Icons.Rounded.Star,
+                                            rightLabel = stringResource(R.string.fm_add_bookmark),
+                                            rightTint = theme.onSurface,
+                                            onRight = { onAddBookmark(); onDismiss() },
+                                        )
+                                    } else {
+                                        GridActionPair(
+                                            leftIcon = Icons.Rounded.ContentCopy,
+                                            leftLabel = stringResource(R.string.fm_copy_path),
+                                            leftTint = theme.onSurface,
+                                            onLeft = { onCopyPath(e.path); onDismiss() },
+                                            rightIcon = Icons.Rounded.Star,
+                                            rightLabel = stringResource(R.string.fm_add_bookmark),
+                                            rightTint = theme.onSurface,
+                                            onRight = { onAddBookmark(); onDismiss() },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
-                },
-                confirmButton = {
-                    FmDialogTextButton(stringResource(R.string.close), theme.accentColor, onClick = onDismiss)
-                },
-            )
+                }
+            }
         }
 
         is FileManagerDialog.OpenAs -> {
@@ -1269,6 +1275,7 @@ internal fun FmAlertDialog(
     dismissButton: @Composable (() -> Unit)? = null,
 ) {
     AlertDialog(
+        shape = RoundedCornerShape(2.dp),
         onDismissRequest = onDismissRequest,
         title = title,
         text = text,
@@ -1297,7 +1304,7 @@ internal fun FmDialogTextButton(
             disabledContentColor = color.copy(alpha = 0.4f),
         ),
     ) {
-        Text(label)
+        Text(label.uppercase(), fontSize = 14.sp)
     }
 }
 
@@ -1327,27 +1334,27 @@ private fun FmTextInput(
     value: String,
     placeholder: String,
     theme: FileManagerTheme,
+    focusAndSelect: Boolean = false,
     onValueChange: (String) -> Unit,
 ) {
     val state = rememberControlledTextFieldState(value, onValueChange)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(theme.cardHighColor)
-            .border(0.6.dp, theme.borderColor, RoundedCornerShape(8.dp))
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-    ) {
+    val focus = remember { FocusRequester() }
+    if (focusAndSelect) {
+        LaunchedEffect(state) {
+            focus.requestFocus()
+            state.edit { selection = TextRange(0, length) }
+        }
+    }
+    Column(Modifier.fillMaxWidth()) {
         BasicTextField(
             state = state,
             lineLimits = TextFieldLineLimits.SingleLine,
             textStyle = androidx.compose.ui.text.TextStyle(
                 color = theme.onSurface,
-                fontSize = 13.sp,
-                fontFamily = FontFamily.Monospace,
+                fontSize = 17.sp,
             ),
             cursorBrush = SolidColor(theme.accentColor),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().focusRequester(focus).padding(vertical = 6.dp),
             decorator = { inner ->
                 if (value.isEmpty()) {
                     Text(placeholder, color = theme.onSurfaceVariant, fontSize = 12.sp)
@@ -1355,6 +1362,7 @@ private fun FmTextInput(
                 inner()
             },
         )
+        HorizontalDivider(thickness = 1.dp, color = theme.accentColor)
     }
 }
 
@@ -1446,48 +1454,22 @@ private fun GridActionPair(
     rightTint: Color,
     onRight: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(onClick = onLeft)
-                .padding(horizontal = 6.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-        ) {
-            Icon(leftIcon, contentDescription = null, tint = leftTint, modifier = Modifier.size(18.dp))
-            Text(
-                text = leftLabel,
-                color = leftTint,
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+        @Composable
+        fun Cell(icon: ImageVector, label: String, tint: Color, action: () -> Unit) {
+            Row(
+                Modifier.weight(1f).fillMaxHeight().heightIn(min = 44.dp).clickable(onClick = action)
+                    .padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(icon, null, tint = tint, modifier = Modifier.size(24.dp))
+                Text(label, color = tint, fontSize = 15.sp, lineHeight = 18.sp)
+            }
         }
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(onClick = onRight)
-                .padding(horizontal = 6.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-        ) {
-            Icon(rightIcon, contentDescription = null, tint = rightTint, modifier = Modifier.size(18.dp))
-            Text(
-                text = rightLabel,
-                color = rightTint,
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        Cell(leftIcon, leftLabel, leftTint, onLeft)
+        Box(Modifier.width(0.5.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outline))
+        Cell(rightIcon, rightLabel, rightTint, onRight)
     }
 }
 

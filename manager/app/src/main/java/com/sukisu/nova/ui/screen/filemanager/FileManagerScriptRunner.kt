@@ -126,18 +126,18 @@ internal fun FmScriptActionDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .clickable(interactionSource = null, indication = null, onClick = onDismiss)
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = 26.dp),
             contentAlignment = Alignment.Center,
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
                     .widthIn(max = 380.dp)
+                    .fillMaxWidth()
                     .heightIn(min = (maxHeight * 0.44f).coerceIn(260.dp, 370.dp)),
                 contentAlignment = Alignment.TopCenter,
             ) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(2.dp),
                     color = theme.dialogColor,
                     shadowElevation = 12.dp,
                     modifier = Modifier
@@ -158,15 +158,15 @@ internal fun FmScriptActionDialog(
                         ) {
                             Text(
                                 text = dlg.entry.name,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Normal,
+                                fontSize = 20.sp,
                                 color = theme.onSurface,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = stringResource(R.string.fm_script_select_action),
-                                fontSize = 14.sp,
+                                fontSize = 16.sp,
                                 color = theme.onSurface,
                             )
                             if (dlg.executeAsRoot) {

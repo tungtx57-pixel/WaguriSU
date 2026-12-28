@@ -19,6 +19,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -113,15 +117,18 @@ internal fun FileManagerTextEditorOverlay(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0E1116))
+            .background(Color(0xFF151515))
             .padding(top = topPadding)
+            .background(Color(0xFF292929))
             .windowInsetsPadding(bottomInsets),
     ) {
+        val textState = rememberControlledTextFieldState(editor.content, onContentChange)
+        var menuOpen by remember { mutableStateOf(false) }
         // Editor Header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF161B22))
+                .background(Color(0xFF151515))
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -136,28 +143,7 @@ internal fun FileManagerTextEditorOverlay(
                     .clickable(onClick = requestClose)
                     .padding(6.dp),
             )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (editor.isDirty) "• ${editor.title}" else editor.title,
-                    color = Color(0xFFE6EDF3),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = if (editor.isAxmlDecoded) {
-                        stringResource(R.string.fm_editor_axml_readonly)
-                    } else {
-                        "${editor.encoding} · $lineCount lines"
-                    },
-                    color = Color(0xFF8B949E),
-                    fontSize = 10.5.sp,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            Box(Modifier.weight(1f))
             if (!editor.readOnly) {
                 Icon(
                     imageVector = Icons.Rounded.History,
@@ -211,30 +197,52 @@ internal fun FileManagerTextEditorOverlay(
                     }
                 }
             }
-        }
-
-        // Secondary toolbar (wrap, font size, goto line, encoding)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Color(0xFF161B22))
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 10.dp, vertical = 5.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            EditorPill(stringResource(R.string.fm_editor_wrap), wordWrap, theme.accentColor) { wordWrap = !wordWrap }
-            EditorPill("A-", false, theme.accentColor) { fontSizeSp = (fontSizeSp - 1f).coerceAtLeast(9f) }
-            EditorPill("A+", false, theme.accentColor) { fontSizeSp = (fontSizeSp + 1f).coerceAtMost(22f) }
-            EditorPill(stringResource(R.string.fm_editor_goto_line), false, theme.accentColor) { showGotoDialog = true }
-            if (editor.archivePath == null && !editor.isAxmlDecoded) {
-                EditorEncodings.forEach { enc ->
-                    EditorPill(enc, editor.encoding == enc, theme.accentColor) { onEncodingChange(enc) }
+            Box {
+                Icon(
+                    Icons.Filled.MoreVert, stringResource(R.string.fm_menu_preferences), tint = Color.White,
+                    modifier = Modifier.size(40.dp).clickable { menuOpen = true }.padding(8.dp),
+                )
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false },
+                    containerColor = theme.surfaceColor, shape = RoundedCornerShape(2.dp)) {
+                    DropdownMenuItem(text = {
+                        Text((if (wordWrap) "✓ " else "") + stringResource(R.string.fm_editor_wrap))
+                    }, onClick = { wordWrap = !wordWrap; menuOpen = false })
+                    DropdownMenuItem(text = { Text("A−") }, onClick = { fontSizeSp = (fontSizeSp - 1f).coerceAtLeast(9f) })
+                    DropdownMenuItem(text = { Text("A+") }, onClick = { fontSizeSp = (fontSizeSp + 1f).coerceAtMost(22f) })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.fm_editor_goto_line)) },
+                        onClick = { showGotoDialog = true; menuOpen = false })
+                    if (editor.archivePath == null && !editor.isAxmlDecoded) {
+                        EditorEncodings.forEach { enc ->
+                            DropdownMenuItem(text = { Text(if (editor.encoding == enc) "✓ $enc" else enc) },
+                                onClick = { onEncodingChange(enc); menuOpen = false })
+                        }
+                    }
                 }
             }
         }
 
-        // Find & Replace bar
+        val cursor by remember(textState) {
+            derivedStateOf {
+                val text = textState.text
+                val end = textState.selection.end
+                var line = 1
+                var start = 0
+                for (i in 0 until end) {
+                    if (text[i] == '\n') {
+                        line++
+                        start = i + 1
+                    }
+                }
+                "$line:${end - start + 1}"
+            }
+        }
+        Row(Modifier.fillMaxWidth().background(Color(0xFF151515)).padding(horizontal = 12.dp, vertical = 3.dp)) {
+            Text((if (editor.isDirty) "* " else "") + editor.title, color = Color.White, fontSize = 12.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            val encoding = if (editor.isAxmlDecoded) stringResource(R.string.fm_editor_axml_readonly) else editor.encoding
+            Text("$cursor   $encoding", color = Color.White, fontSize = 12.sp)
+        }
+
         if (showFindBar) {
             Column(
                 modifier = Modifier
@@ -252,7 +260,7 @@ internal fun FileManagerTextEditorOverlay(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF0E1116))
+                            .background(Color(0xFF292929))
                             .border(0.6.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                     ) {
@@ -264,7 +272,7 @@ internal fun FileManagerTextEditorOverlay(
                             modifier = Modifier.fillMaxWidth(),
                             decorator = { inner ->
                                 if (findQuery.isEmpty()) {
-                                    Text(stringResource(R.string.fm_editor_find_hint), color = Color(0xFF6E7681), fontSize = 12.sp)
+                                    Text(stringResource(R.string.fm_editor_find_hint), color = Color(0xFFA9A9A9), fontSize = 12.sp)
                                 }
                                 inner()
                             },
@@ -299,7 +307,7 @@ internal fun FileManagerTextEditorOverlay(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFF0E1116))
+                                .background(Color(0xFF292929))
                                 .border(0.6.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                         ) {
@@ -311,7 +319,7 @@ internal fun FileManagerTextEditorOverlay(
                                 modifier = Modifier.fillMaxWidth(),
                                 decorator = { inner ->
                                     if (replaceQuery.isEmpty()) {
-                                        Text(stringResource(R.string.fm_editor_replace_hint), color = Color(0xFF6E7681), fontSize = 12.sp)
+                                        Text(stringResource(R.string.fm_editor_replace_hint), color = Color(0xFFA9A9A9), fontSize = 12.sp)
                                     }
                                     inner()
                                 },
@@ -338,7 +346,6 @@ internal fun FileManagerTextEditorOverlay(
         Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.1f)))
 
         // Code Editor Viewport with Line Numbers Gutter
-        val textState = rememberControlledTextFieldState(editor.content, onContentChange)
         val lineHeightSp = fontSizeSp * 1.48f
         val gutterText = remember(lineCount) {
             (1..lineCount).joinToString("\n")
@@ -353,13 +360,14 @@ internal fun FileManagerTextEditorOverlay(
         ) {
             Text(
                 text = gutterText,
-                color = Color(0xFF6E7681),
+                color = Color(0xFFA9A9A9),
                 fontSize = fontSizeSp.sp,
                 lineHeight = lineHeightSp.sp,
                 fontFamily = FontFamily.Monospace,
                 textAlign = TextAlign.End,
                 modifier = Modifier
-                    .widthIn(min = 38.dp)
+                    .background(Color(0xFF383838))
+                    .widthIn(min = 20.dp)
                     .padding(horizontal = 8.dp),
             )
             Box(
@@ -389,7 +397,7 @@ internal fun FileManagerTextEditorOverlay(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFF14161A))
+                    .background(Color(0xFF303030))
                     .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 6.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -404,8 +412,7 @@ internal fun FileManagerTextEditorOverlay(
                 symbols.forEach { (label, insert) ->
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color.White.copy(alpha = 0.08f))
+                            .size(48.dp, 40.dp)
                             .clickable {
                                 textState.edit {
                                     replace(selection.min, selection.max, insert)

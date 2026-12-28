@@ -1986,7 +1986,7 @@
     <string name="fm_add_bookmark">加入目前目錄</string>
     <string name="fm_bookmark_added">已新增書籤</string>
     <string name="fm_quick_storage">快速儲存</string>
-    <string name="fm_extract_apps">提取 APK</string>
+    <string name="fm_extract_apps">已安裝應用程式</string>
     <string name="fm_extract_apps_hint">搜尋應用名或套件名…</string>
     <string name="fm_extract_app_btn">提取</string>
     <string name="fm_extract_app_done">已提取至 %1$s</string>

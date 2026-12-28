@@ -156,6 +156,7 @@ class FileManagerViewModel(
         if (side == PaneSide.LEFT) _uiState.value.leftPane else _uiState.value.rightPane
 
     fun setActivePane(side: PaneSide) {
+        if (_uiState.value.activePane == side) return
         _uiState.update { it.copy(activePane = side) }
         refreshActiveDiskInfo()
     }
@@ -207,7 +208,9 @@ class FileManagerViewModel(
                 FileSystemEngine.getStorageSpace(activePath)
             }
             if (aSpace != null) {
-                _uiState.update { it.copy(activeDiskInfo = aSpace) }
+                _uiState.update {
+                    if (it.activePaneState.currentPath == activePath) it.copy(activeDiskInfo = aSpace) else it
+                }
             }
         }
     }

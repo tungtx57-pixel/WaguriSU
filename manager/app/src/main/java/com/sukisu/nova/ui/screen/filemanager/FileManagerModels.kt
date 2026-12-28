@@ -3,7 +3,6 @@ package com.sukisu.nova.ui.screen.filemanager
 import android.content.pm.ApplicationInfo
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.Dp
 
 enum class PaneSide {
     LEFT,
@@ -402,8 +401,6 @@ data class FileManagerUiState(
 
 @Immutable
 data class FileManagerTheme(
-    val isKaorios: Boolean,
-    val isMaterial: Boolean,
     val isDark: Boolean,
     val accentColor: Color,
     val rootColor: Color,
@@ -415,5 +412,4 @@ data class FileManagerTheme(
     val onSurface: Color,
     val onSurfaceVariant: Color,
     val errorColor: Color,
-    val cornerRadius: Dp,
 )

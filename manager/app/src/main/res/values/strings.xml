@@ -2207,7 +2207,7 @@
     <string name="fm_add_bookmark">Add current folder</string>
     <string name="fm_bookmark_added">Bookmark saved</string>
     <string name="fm_quick_storage">Quick storage</string>
-    <string name="fm_extract_apps">Extract APKs</string>
+    <string name="fm_extract_apps">Installed Apps</string>
     <string name="fm_extract_apps_hint">Search app name or package…</string>
     <string name="fm_extract_app_btn">Extract</string>
     <string name="fm_extract_app_done">Extracted to %1$s</string>
