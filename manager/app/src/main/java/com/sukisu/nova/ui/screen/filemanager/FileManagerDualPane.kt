@@ -90,13 +90,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.Canvas
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -917,7 +923,7 @@ private fun MtBottomNavBar(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Rounded.Swipe, contentDescription = null, tint = theme.onSurface, modifier = Modifier.size(22.dp))
+            MtSwapArrowsIcon(tint = theme.onSurface)
         }
         Box(
             modifier = Modifier
@@ -937,6 +943,61 @@ private fun MtBottomNavBar(
                 modifier = Modifier.size(24.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun MtSwapArrowsIcon(
+    tint: Color,
+    modifier: Modifier = Modifier.size(22.dp),
+) {
+    Canvas(modifier = modifier) {
+        val strokePx = 1.8.dp.toPx()
+        val w = size.width
+        val h = size.height
+        val padX = w * 0.14f
+        val topY = h * 0.34f
+        val botY = h * 0.66f
+        val headX = w * 0.20f
+        val headY = h * 0.14f
+
+        // Upper right-pointing arrow (→)
+        drawLine(
+            color = tint,
+            start = Offset(padX, topY),
+            end = Offset(w - padX, topY),
+            strokeWidth = strokePx,
+            cap = StrokeCap.Round,
+        )
+        val topHead = Path().apply {
+            moveTo(w - padX - headX, topY - headY)
+            lineTo(w - padX, topY)
+            lineTo(w - padX - headX, topY + headY)
+        }
+        drawPath(
+            path = topHead,
+            color = tint,
+            style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+
+        // Lower left-pointing arrow (←)
+        drawLine(
+            color = tint,
+            start = Offset(w - padX, botY),
+            end = Offset(padX, botY),
+            strokeWidth = strokePx,
+            cap = StrokeCap.Round,
+        )
+        val botHead = Path().apply {
+            moveTo(padX + headX, botY - headY)
+            lineTo(padX, botY)
+            lineTo(padX + headX, botY + headY)
+        }
+        drawPath(
+            path = botHead,
+            color = tint,
+            style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
     }
 }
 
@@ -1308,17 +1369,31 @@ private fun MtFileEntryRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            val meta = buildString {
-                if (entry.lastModified > 0L) {
-                    append(FileSystemEngine.formatShortTimestamp(entry.lastModified))
-                }
-                if (entry.permissions.isNotBlank() && !entry.isArchiveEntry) {
-                    if (isNotEmpty()) append("  ")
-                    append(entry.permissions)
-                }
+            val meta = if (isDual) {
                 if (!entry.isDirectory) {
-                    if (isNotEmpty()) append("  ")
-                    append(FileSystemEngine.formatShortSize(entry.size))
+                    buildString {
+                        if (entry.permissions.isNotBlank() && !entry.isArchiveEntry) {
+                            append(entry.permissions)
+                            append("  ")
+                        }
+                        append(FileSystemEngine.formatShortSize(entry.size))
+                    }
+                } else {
+                    if (entry.lastModified > 0L) FileSystemEngine.formatShortTimestamp(entry.lastModified) else ""
+                }
+            } else {
+                buildString {
+                    if (entry.lastModified > 0L) {
+                        append(FileSystemEngine.formatShortTimestamp(entry.lastModified))
+                    }
+                    if (entry.permissions.isNotBlank() && !entry.isArchiveEntry) {
+                        if (isNotEmpty()) append("  ")
+                        append(entry.permissions)
+                    }
+                    if (!entry.isDirectory) {
+                        if (isNotEmpty()) append("  ")
+                        append(FileSystemEngine.formatShortSize(entry.size))
+                    }
                 }
             }
             Text(

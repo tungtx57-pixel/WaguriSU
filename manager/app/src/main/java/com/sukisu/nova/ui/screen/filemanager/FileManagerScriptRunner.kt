@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -26,19 +27,23 @@ import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
@@ -59,6 +64,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -102,6 +108,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.sukisu.nova.R
 
 @Composable
@@ -124,168 +132,218 @@ internal fun FmScriptActionDialog(
         checkmarkColor = if (theme.isDark) Color(0xFF0C0C0E) else Color.White,
     )
 
-    FmAlertDialog(
-        theme = theme,
+    Dialog(
         onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = dlg.entry.name,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 16.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = stringResource(R.string.fm_script_select_action),
-                    fontSize = 13.5.sp,
-                    color = theme.onSurface,
-                )
-                if (dlg.executeAsRoot) {
-                    Text(
-                        text = stringResource(R.string.fm_script_root_warning),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = theme.errorColor,
-                    )
-                }
-
-                AnimatedVisibility(
-                    visible = dlg.showPreferences,
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut(),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(interactionSource = null, indication = null, onClick = onDismiss)
+                .padding(horizontal = 24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 380.dp)
+                    .heightIn(min = (maxHeight * 0.44f).coerceIn(260.dp, 370.dp)),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = theme.dialogColor,
+                    shadowElevation = 12.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(interactionSource = null, indication = null) {},
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 6.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(theme.cardHighColor)
-                            .border(0.6.dp, theme.borderColor, RoundedCornerShape(10.dp))
-                            .padding(horizontal = 6.dp, vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                            .verticalScroll(rememberScrollState()),
                     ) {
-                        Row(
+                        // Header block
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { onUpdatePrefs(ScriptEnvMode.SYSTEM, null, null, false) }
-                                .padding(end = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                                .padding(start = 22.dp, end = 22.dp, top = 20.dp, bottom = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            RadioButton(
-                                selected = dlg.envMode == ScriptEnvMode.SYSTEM,
-                                onClick = { onUpdatePrefs(ScriptEnvMode.SYSTEM, null, null, false) },
-                                colors = radioColors,
-                            )
                             Text(
-                                text = stringResource(R.string.fm_script_env_system),
-                                fontSize = 12.5.sp,
-                                color = theme.onSurface,
-                            )
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { onUpdatePrefs(ScriptEnvMode.EXTENSION_PACK, null, null, false) }
-                                .padding(end = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(
-                                selected = dlg.envMode == ScriptEnvMode.EXTENSION_PACK,
-                                onClick = { onUpdatePrefs(ScriptEnvMode.EXTENSION_PACK, null, null, false) },
-                                colors = radioColors,
-                            )
-                            Text(
-                                text = stringResource(R.string.fm_script_env_ext),
-                                fontSize = 12.5.sp,
-                                color = theme.onSurface,
-                            )
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { onUpdatePrefs(null, !dlg.executeAsRoot, null, false) }
-                                .padding(end = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(
-                                checked = dlg.executeAsRoot,
-                                onCheckedChange = { onUpdatePrefs(null, it, null, false) },
-                                colors = checkColors,
-                            )
-                            Text(
-                                text = stringResource(R.string.fm_script_exec_root),
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = if (dlg.executeAsRoot) theme.errorColor else theme.onSurface,
-                            )
-                        }
-                        if (isRc) {
-                            Text(
-                                text = stringResource(R.string.fm_script_rc_mode),
-                                fontSize = 11.sp,
+                                text = dlg.entry.name,
                                 fontWeight = FontWeight.SemiBold,
-                                color = theme.onSurfaceVariant,
-                                modifier = Modifier.padding(start = 10.dp, top = 4.dp, bottom = 2.dp),
+                                fontSize = 18.sp,
+                                color = theme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 8.dp, vertical = 2.dp),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                listOf(
-                                    RcRunMode.AUTO to R.string.fm_rc_mode_auto,
-                                    RcRunMode.SHELL to R.string.fm_rc_mode_shell,
-                                    RcRunMode.INIT_RC to R.string.fm_rc_mode_init,
-                                ).forEach { (mode, labelRes) ->
-                                    val selected = dlg.rcMode == mode
-                                    Box(
+                            Text(
+                                text = stringResource(R.string.fm_script_select_action),
+                                fontSize = 14.sp,
+                                color = theme.onSurface,
+                            )
+                            if (dlg.executeAsRoot) {
+                                Text(
+                                    text = stringResource(R.string.fm_script_root_warning),
+                                    fontSize = 12.5.sp,
+                                    lineHeight = 17.sp,
+                                    color = theme.errorColor,
+                                )
+                            }
+                        }
+
+                        // Fixed action button row (stays anchored while preferences drawer slides below)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            FmDialogTextButton(
+                                label = stringResource(R.string.fm_script_preferences),
+                                color = theme.accentColor,
+                                onClick = { onUpdatePrefs(null, null, null, true) },
+                            )
+                            Spacer(Modifier.weight(1f))
+                            FmDialogTextButton(
+                                label = stringResource(R.string.fm_script_edit),
+                                color = theme.accentColor,
+                                onClick = { onEdit(dlg.entry) },
+                            )
+                            FmDialogTextButton(
+                                label = stringResource(R.string.fm_script_execute),
+                                color = theme.accentColor,
+                                onClick = { onExecute(dlg.entry, dlg.envMode, dlg.executeAsRoot, dlg.rcMode) },
+                            )
+                        }
+
+                        // Expandable preferences drawer strictly BELOW the button row
+                        AnimatedVisibility(
+                            visible = dlg.showPreferences,
+                            enter = expandVertically(
+                                animationSpec = tween(200),
+                                expandFrom = Alignment.Top,
+                            ) + fadeIn(tween(180)),
+                            exit = shrinkVertically(
+                                animationSpec = tween(180),
+                                shrinkTowards = Alignment.Top,
+                            ) + fadeOut(tween(140)),
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                HorizontalDivider(thickness = 0.6.dp, color = theme.borderColor)
+                                Spacer(Modifier.height(4.dp))
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onUpdatePrefs(ScriptEnvMode.SYSTEM, null, null, false) }
+                                        .padding(start = 22.dp, end = 10.dp, top = 2.dp, bottom = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.fm_script_env_system),
+                                        fontSize = 13.5.sp,
+                                        color = theme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    RadioButton(
+                                        selected = dlg.envMode == ScriptEnvMode.SYSTEM,
+                                        onClick = { onUpdatePrefs(ScriptEnvMode.SYSTEM, null, null, false) },
+                                        colors = radioColors,
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onUpdatePrefs(ScriptEnvMode.EXTENSION_PACK, null, null, false) }
+                                        .padding(start = 22.dp, end = 10.dp, top = 2.dp, bottom = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.fm_script_env_ext),
+                                        fontSize = 13.5.sp,
+                                        color = theme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    RadioButton(
+                                        selected = dlg.envMode == ScriptEnvMode.EXTENSION_PACK,
+                                        onClick = { onUpdatePrefs(ScriptEnvMode.EXTENSION_PACK, null, null, false) },
+                                        colors = radioColors,
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onUpdatePrefs(null, !dlg.executeAsRoot, null, false) }
+                                        .padding(start = 22.dp, end = 10.dp, top = 2.dp, bottom = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.fm_script_exec_root),
+                                        fontSize = 13.5.sp,
+                                        color = theme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Checkbox(
+                                        checked = dlg.executeAsRoot,
+                                        onCheckedChange = { onUpdatePrefs(null, it, null, false) },
+                                        colors = checkColors,
+                                    )
+                                }
+
+                                if (isRc) {
+                                    Row(
                                         modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(7.dp))
-                                            .background(if (selected) theme.accentColor.copy(alpha = 0.22f) else theme.cardColor)
-                                            .border(0.6.dp, if (selected) theme.accentColor else theme.borderColor, RoundedCornerShape(7.dp))
-                                            .clickable { onUpdatePrefs(null, null, mode, false) }
-                                            .padding(vertical = 5.dp),
-                                        contentAlignment = Alignment.Center,
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 22.dp, vertical = 6.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Text(
-                                            text = stringResource(labelRes),
-                                            fontSize = 11.sp,
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                            color = if (selected) theme.accentColor else theme.onSurface,
-                                            maxLines = 1,
-                                        )
+                                        listOf(
+                                            RcRunMode.AUTO to R.string.fm_rc_mode_auto,
+                                            RcRunMode.SHELL to R.string.fm_rc_mode_shell,
+                                            RcRunMode.INIT_RC to R.string.fm_rc_mode_init,
+                                        ).forEach { (mode, labelRes) ->
+                                            val selected = dlg.rcMode == mode
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(7.dp))
+                                                    .background(if (selected) theme.accentColor.copy(alpha = 0.22f) else theme.cardColor)
+                                                    .border(0.6.dp, if (selected) theme.accentColor else theme.borderColor, RoundedCornerShape(7.dp))
+                                                    .clickable { onUpdatePrefs(null, null, mode, false) }
+                                                    .padding(vertical = 5.dp),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Text(
+                                                    text = stringResource(labelRes),
+                                                    fontSize = 11.sp,
+                                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                                    color = if (selected) theme.accentColor else theme.onSurface,
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                        }
                                     }
                                 }
+
+                                Spacer(Modifier.height(10.dp))
                             }
                         }
                     }
                 }
             }
-        },
-        confirmButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                FmDialogTextButton(stringResource(R.string.fm_script_edit), theme.onSurfaceVariant) {
-                    onEdit(dlg.entry)
-                }
-                FmDialogTextButton(stringResource(R.string.fm_script_execute), theme.accentColor) {
-                    onExecute(dlg.entry, dlg.envMode, dlg.executeAsRoot, dlg.rcMode)
-                }
-            }
-        },
-        dismissButton = {
-            FmDialogTextButton(stringResource(R.string.fm_script_preferences), theme.onSurfaceVariant) {
-                onUpdatePrefs(null, null, null, true)
-            }
-        },
-    )
+        }
+    }
 }
 
 @Composable
