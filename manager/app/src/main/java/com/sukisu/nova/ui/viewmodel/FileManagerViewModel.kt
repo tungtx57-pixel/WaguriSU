@@ -44,6 +44,7 @@ import com.sukisu.nova.ui.screen.filemanager.Vt100TerminalEmulator
 import com.sukisu.nova.ui.util.rootAvailable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -52,6 +53,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.charset.Charset
 import java.util.Locale
@@ -68,6 +70,8 @@ class FileManagerViewModel : ViewModel() {
     private val terminalEmulator = Vt100TerminalEmulator(initialCols = 56, initialRows = 32)
     private var scriptJob: Job? = null
     private var snapshotTickerJob: Job? = null
+    private var ptyResizeJob: Job? = null
+    private val terminalWriteQueue = Channel<Pair<ScriptExecutionEngine.TerminalSessionHandle, ByteArray>>(Channel.UNLIMITED)
     @Volatile private var activeSession: ScriptExecutionEngine.TerminalSessionHandle? = null
     @Volatile private var scriptTempFiles: List<String> = emptyList()
     @Volatile private var scriptAsRoot: Boolean = false
@@ -81,6 +85,14 @@ class FileManagerViewModel : ViewModel() {
     private val terminalCursorFg = Color(0xFF000000)
 
     init {
+        viewModelScope.launch(Dispatchers.IO) {
+            for ((handle, bytes) in terminalWriteQueue) {
+                runCatching {
+                    handle.outputStream.write(bytes)
+                    handle.outputStream.flush()
+                }
+            }
+        }
         viewModelScope.launch {
             val (hasRoot, rootSpace, sdSpace, extLabel) = withContext(Dispatchers.IO) {
                 val root = runCatching { rootAvailable() }.getOrDefault(false)
@@ -1774,10 +1786,33 @@ class FileManagerViewModel : ViewModel() {
             state.copy(
                 scriptRunner = cur.copy(
                     terminalRows = snap.rows,
+                    scrollbackCount = snap.scrollbackCount,
                     snapshotVersion = snap.version,
                 ),
             )
         }
+    }
+
+    private fun indexOfBytes(haystack: ByteArray, needle: ByteArray): Int {
+        if (needle.isEmpty() || haystack.size < needle.size) return -1
+        val maxStart = haystack.size - needle.size
+        var i = 0
+        while (i <= maxStart) {
+            if (haystack[i] == needle[0]) {
+                var matched = true
+                var j = 1
+                while (j < needle.size) {
+                    if (haystack[i + j] != needle[j]) {
+                        matched = false
+                        break
+                    }
+                    j++
+                }
+                if (matched) return i
+            }
+            i++
+        }
+        return -1
     }
 
     private fun startTerminalSessionInternal(
@@ -1823,6 +1858,7 @@ class FileManagerViewModel : ViewModel() {
                     isInteractiveShell = isInteractive,
                     isPty = false,
                     terminalRows = initialSnap.rows,
+                    scrollbackCount = initialSnap.scrollbackCount,
                     snapshotVersion = initialSnap.version,
                     lines = emptyList(),
                     partialLine = "",
@@ -1906,14 +1942,51 @@ class FileManagerViewModel : ViewModel() {
 
             val exitCode = withContext(Dispatchers.IO) {
                 val buf = ByteArray(4096)
+                var waitingReady = handle.awaitReadyMarker
+                val bootBuf = ByteArrayOutputStream()
+                val bootStartMs = System.currentTimeMillis()
+                val readyMarkerBytes = ScriptExecutionEngine.READY_MARKER_BYTES
                 try {
                     while (true) {
                         val read = handle.inputStream.read(buf)
                         if (read < 0) break
                         if (read > 0) {
-                            terminalEmulator.processBytes(buf, read, convertLfToCrlf = !handle.isPty)
-                            snapshotDirty.set(true)
+                            if (waitingReady) {
+                                bootBuf.write(buf, 0, read)
+                                val arr = bootBuf.toByteArray()
+                                val idx = indexOfBytes(arr, readyMarkerBytes)
+                                if (idx >= 0) {
+                                    waitingReady = false
+                                    val tailStart = idx + readyMarkerBytes.size
+                                    if (tailStart < arr.size) {
+                                        terminalEmulator.processBytes(
+                                            arr.copyOfRange(tailStart, arr.size),
+                                            arr.size - tailStart,
+                                            convertLfToCrlf = !handle.isPty,
+                                        )
+                                    }
+                                    bootBuf.reset()
+                                    snapshotDirty.set(true)
+                                } else if (System.currentTimeMillis() - bootStartMs > 1200L || arr.size > 8192) {
+                                    waitingReady = false
+                                    terminalEmulator.processBytes(
+                                        arr,
+                                        arr.size,
+                                        convertLfToCrlf = !handle.isPty,
+                                    )
+                                    bootBuf.reset()
+                                    snapshotDirty.set(true)
+                                }
+                            } else {
+                                terminalEmulator.processBytes(buf, read, convertLfToCrlf = !handle.isPty)
+                                snapshotDirty.set(true)
+                            }
                         }
+                    }
+                    if (waitingReady && bootBuf.size() > 0) {
+                        val arr = bootBuf.toByteArray()
+                        terminalEmulator.processBytes(arr, arr.size, convertLfToCrlf = !handle.isPty)
+                        snapshotDirty.set(true)
                     }
                 } catch (_: Throwable) {
                     // Stream closed on exit/kill.
@@ -1958,25 +2031,22 @@ class FileManagerViewModel : ViewModel() {
         lastTerminalCols = c
         lastTerminalRows = r
         val changed = terminalEmulator.resize(c, r)
-        activeSession?.let { handle ->
-            viewModelScope.launch(Dispatchers.IO) {
-                runCatching { handle.resize(r, c) }
-            }
-        }
         if (changed && _uiState.value.scriptRunner != null) {
             publishTerminalSnapshot()
+        }
+        ptyResizeJob?.cancel()
+        ptyResizeJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(60L)
+            activeSession?.let { handle ->
+                runCatching { handle.resize(lastTerminalRows, lastTerminalCols) }
+            }
         }
     }
 
     fun sendTerminalBytes(bytes: ByteArray) {
         val handle = activeSession ?: return
         if (bytes.isEmpty()) return
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                handle.outputStream.write(bytes)
-                handle.outputStream.flush()
-            }
-        }
+        terminalWriteQueue.trySend(handle to bytes.copyOf())
     }
 
     fun sendTerminalText(text: String) {
@@ -2003,6 +2073,8 @@ class FileManagerViewModel : ViewModel() {
         val temps = scriptTempFiles
         activeSession = null
         scriptTempFiles = emptyList()
+        ptyResizeJob?.cancel()
+        ptyResizeJob = null
         snapshotTickerJob?.cancel()
         snapshotTickerJob = null
         scriptJob?.cancel()
@@ -2087,8 +2159,10 @@ class FileManagerViewModel : ViewModel() {
         val temps = scriptTempFiles
         activeSession = null
         scriptTempFiles = emptyList()
+        ptyResizeJob?.cancel()
         snapshotTickerJob?.cancel()
         scriptJob?.cancel()
+        terminalWriteQueue.close()
         if (handle != null || temps.isNotEmpty()) {
             Thread {
                 handle?.kill()

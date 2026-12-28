@@ -58,9 +58,11 @@ void configurePtyTermios(int fd) {
 #ifdef IUTF8
         tios.c_iflag |= IUTF8;
 #endif
+        tios.c_iflag |= ICRNL;
         tios.c_iflag &= ~(IXON | IXOFF);
         tios.c_lflag |= (ECHO | ECHOE | ECHOK | ICANON | ISIG | IEXTEN);
         tios.c_oflag |= (OPOST | ONLCR);
+        tios.c_cc[VERASE] = 0x7F;
         tcsetattr(fd, TCSANOW, &tios);
     }
 }

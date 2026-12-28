@@ -20,6 +20,7 @@ internal data class TerminalScreenSnapshot(
     val rowsCount: Int,
     val cursorRow: Int,
     val cursorCol: Int,
+    val scrollbackCount: Int,
 )
 
 /**
@@ -253,21 +254,43 @@ internal class Vt100TerminalEmulator(
                 for (i in 0 until restoreCount) {
                     result[dest++] = restored[i]
                 }
-                if (!usingAltScreen) cursorRow += restoreCount
+                if (!usingAltScreen) {
+                    cursorRow = (cursorRow + restoreCount).coerceIn(0, newRows - 1)
+                }
+                savedMainCursor = savedMainCursor.copy(
+                    row = (savedMainCursor.row + restoreCount).coerceIn(0, newRows - 1),
+                )
             }
             for (r in oldRows) {
                 if (dest < newRows) result[dest++] = r
             }
         } else {
-            val drop = oldRows.size - newRows
             if (saveOverflow) {
+                var lastContent = -1
+                for (i in oldRows.lastIndex downTo 0) {
+                    if (oldRows[i].hasContent()) {
+                        lastContent = i
+                        break
+                    }
+                }
+                val anchorRow = if (!usingAltScreen) max(cursorRow, lastContent) else lastContent
+                val drop = (anchorRow - (newRows - 1)).coerceIn(0, oldRows.size - newRows)
                 for (i in 0 until drop) {
                     pushScrollback(oldRows[i])
                 }
-                if (!usingAltScreen) cursorRow = max(0, cursorRow - drop)
-            }
-            for (i in 0 until newRows) {
-                result[i] = oldRows[i + drop]
+                for (i in 0 until newRows) {
+                    result[i] = oldRows[i + drop]
+                }
+                if (!usingAltScreen) {
+                    cursorRow = (cursorRow - drop).coerceIn(0, newRows - 1)
+                }
+                savedMainCursor = savedMainCursor.copy(
+                    row = (savedMainCursor.row - drop).coerceIn(0, newRows - 1),
+                )
+            } else {
+                for (i in 0 until newRows) {
+                    result[i] = oldRows[i]
+                }
             }
         }
         return result
@@ -852,25 +875,31 @@ internal class Vt100TerminalEmulator(
     private fun eraseDisplay(mode: Int) {
         when (mode) {
             0 -> {
-                activeScreen[cursorRow].clearRange(cursorCol, cols, curFg, curBg)
+                if (!usingAltScreen && cursorRow == 0 && cursorCol == 0) {
+                    scrollback.clear()
+                }
+                activeScreen[cursorRow].clearRange(cursorCol, cols, COLOR_DEFAULT, curBg)
                 for (r in cursorRow + 1 until rows) {
-                    activeScreen[r].clearRange(0, cols, curFg, curBg)
+                    activeScreen[r].clearRange(0, cols, COLOR_DEFAULT, curBg)
                 }
             }
             1 -> {
                 for (r in 0 until cursorRow) {
-                    activeScreen[r].clearRange(0, cols, curFg, curBg)
+                    activeScreen[r].clearRange(0, cols, COLOR_DEFAULT, curBg)
                 }
-                activeScreen[cursorRow].clearRange(0, cursorCol + 1, curFg, curBg)
+                activeScreen[cursorRow].clearRange(0, cursorCol + 1, COLOR_DEFAULT, curBg)
             }
             2 -> {
                 for (r in 0 until rows) {
-                    activeScreen[r].clearRange(0, cols, curFg, curBg)
+                    activeScreen[r].clearRange(0, cols, COLOR_DEFAULT, curBg)
+                }
+                if (!usingAltScreen) {
+                    scrollback.clear()
                 }
             }
             3 -> {
                 for (r in 0 until rows) {
-                    activeScreen[r].clearRange(0, cols, curFg, curBg)
+                    activeScreen[r].clearRange(0, cols, COLOR_DEFAULT, curBg)
                 }
                 scrollback.clear()
             }
@@ -936,23 +965,15 @@ internal class Vt100TerminalEmulator(
         cursorBg: Color,
         cursorFg: Color,
     ): TerminalScreenSnapshot = synchronized(lock) {
-        val result = ArrayList<AnnotatedString>(scrollback.size + rows)
+        val sbCount = if (usingAltScreen) 0 else scrollback.size
+        val result = ArrayList<AnnotatedString>(sbCount + rows)
         if (!usingAltScreen) {
             for (row in scrollback) {
                 result.add(renderRow(row, defaultFg, defaultBg, cursorColIdx = -1, cursorBg, cursorFg))
             }
         }
 
-        var lastActiveRow = if (cursorVisible) cursorRow else -1
-        for (r in rows - 1 downTo 0) {
-            if (activeScreen[r].hasContent()) {
-                lastActiveRow = max(lastActiveRow, r)
-                break
-            }
-        }
-        if (lastActiveRow < 0) lastActiveRow = 0
-
-        for (r in 0..lastActiveRow) {
+        for (r in 0 until rows) {
             val cIdx = if (cursorVisible && r == cursorRow) cursorCol else -1
             result.add(renderRow(activeScreen[r], defaultFg, defaultBg, cIdx, cursorBg, cursorFg))
         }
@@ -964,6 +985,7 @@ internal class Vt100TerminalEmulator(
             rowsCount = rows,
             cursorRow = cursorRow,
             cursorCol = cursorCol,
+            scrollbackCount = sbCount,
         )
     }
 
