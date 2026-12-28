@@ -24,7 +24,8 @@ internal class TerminalKeyView(context: Context, label: String) : TextView(conte
         gravity = Gravity.CENTER
         textSize = if (arrow) 9f else 12f
         typeface = if (arrow || label == "⋮" || label == "⇄") Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-        setSingleLine()
+        maxLines = 1
+        setHorizontallyScrolling(false)
         setPadding(0, 0, 0, 0)
         background = RippleDrawable(ColorStateList.valueOf(0x40ffffff), null, null)
         setOnClickListener { send() }

@@ -26,7 +26,7 @@ import kotlin.math.roundToInt
 
 /** The input connection and the drawn cells occupy the same view, including in freeform windows. */
 internal class TerminalGridView(context: Context, font: Typeface) : TerminalInputView(context) {
-    private val ink = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply { typeface = font }
+    private val ink = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply { typeface = font }
     private val fill = Paint()
     private val scroller = OverScroller(context)
     private val density = resources.displayMetrics.density
@@ -53,7 +53,8 @@ internal class TerminalGridView(context: Context, font: Typeface) : TerminalInpu
             ink.textSize = size
             ink.isFakeBoldText = heavy
             ink.textSkewX = 0f
-            grid = TerminalGrid(ink.measureText("X"), ink.fontSpacing, ink.ascent(), density * 3)
+            // Average the advance over a run to avoid accumulating measureText rounding at the cursor.
+            grid = TerminalGrid(ink.measureText("XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX") / 32f, ink.fontSpacing, ink.ascent(), density * 3)
             scheduleResize()
         }
         if (selection == null) {
