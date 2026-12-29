@@ -224,4 +224,16 @@ sealed interface Route : NavKey, Parcelable {
     @Parcelize
     @Serializable
     data object FileManager : Route
+
+    @Parcelize
+    @Serializable
+    data object Ghostlock : Route
+
+    @Parcelize
+    @Serializable
+    data object DirtyFrag : Route
+
+    @Parcelize
+    @Serializable
+    data object Shark : Route
 }

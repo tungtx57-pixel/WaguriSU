@@ -196,4 +196,7 @@ data class HomeActions(
     val onOpenThemeStore: () -> Unit = {},
     val onOpenTerminal: () -> Unit = {},
     val onOpenFileManager: () -> Unit = {},
+    val onGhostlockClick: () -> Unit = {},
+    val onDirtyFragClick: () -> Unit = {},
+    val onSharkClick: () -> Unit = {},
 )

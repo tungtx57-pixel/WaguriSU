@@ -110,7 +110,14 @@ class KernelSUApplication : Application(), ViewModelStoreOwner, coil.ImageLoader
     @RequiresApi(Build.VERSION_CODES.Q)
     override fun onCreate() {
         super.onCreate()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val processName = getProcessName()
+            if (processName.endsWith("MagicaService") || processName.endsWith(":service")) {
+                return
+            }
+        }
         ksuApp = this
+        RootlessRuntime.init(this)
         if (AiFeatureBridge.isAvailable) AiFeatureBridge.install(ManagerAiHost(this))
 
         if (!isUserUnlocked()) {

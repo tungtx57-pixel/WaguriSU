@@ -609,13 +609,29 @@ private fun InactiveStatusCard(
                 fontWeight = FontWeight.Black,
             )
             if (notInstalled) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = actions.onInstallClick) {
-                        Text(customText(CustomTextKey.HOME_BTN_INSTALL))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = actions.onInstallClick) {
+                            Text(customText(CustomTextKey.HOME_BTN_INSTALL))
+                        }
+                        if (state.isSELinuxPermissive) {
+                            OutlinedButton(onClick = actions.onJailbreakClick) {
+                                Text(stringResource(R.string.home_jailbreak))
+                            }
+                        }
                     }
-                    if (state.isSELinuxPermissive) {
-                        OutlinedButton(onClick = actions.onJailbreakClick) {
-                            Text(stringResource(R.string.home_jailbreak))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(onClick = actions.onGhostlockClick) {
+                            Text(stringResource(R.string.home_ghostlock), maxLines = 1)
+                        }
+                        OutlinedButton(onClick = actions.onDirtyFragClick) {
+                            Text(stringResource(R.string.home_dirtyfrag), maxLines = 1)
+                        }
+                        OutlinedButton(onClick = actions.onSharkClick) {
+                            Text(stringResource(R.string.home_shark), maxLines = 1)
                         }
                     }
                 }

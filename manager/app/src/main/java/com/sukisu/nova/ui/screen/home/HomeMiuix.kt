@@ -708,16 +708,35 @@ private fun InactiveStatusCard(
                 fontWeight = FontWeight.Bold,
             )
             if (notInstalled) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TextButton(
-                        text = customText(CustomTextKey.HOME_BTN_INSTALL),
-                        onClick = actions.onInstallClick,
-                        colors = ButtonDefaults.textButtonColorsPrimary()
-                    )
-                    if (state.isSELinuxPermissive) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         TextButton(
-                            text = stringResource(R.string.home_jailbreak),
-                            onClick = actions.onJailbreakClick,
+                            text = customText(CustomTextKey.HOME_BTN_INSTALL),
+                            onClick = actions.onInstallClick,
+                            colors = ButtonDefaults.textButtonColorsPrimary()
+                        )
+                        if (state.isSELinuxPermissive) {
+                            TextButton(
+                                text = stringResource(R.string.home_jailbreak),
+                                onClick = actions.onJailbreakClick,
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        TextButton(
+                            text = stringResource(R.string.home_ghostlock),
+                            onClick = actions.onGhostlockClick,
+                        )
+                        TextButton(
+                            text = stringResource(R.string.home_dirtyfrag),
+                            onClick = actions.onDirtyFragClick,
+                        )
+                        TextButton(
+                            text = stringResource(R.string.home_shark),
+                            onClick = actions.onSharkClick,
                         )
                     }
                 }

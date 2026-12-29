@@ -968,6 +968,37 @@ private fun KaoriosHeroCard(
                     }
                 }
             }
+
+            if (!working && supported) {
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(
+                        R.string.home_ghostlock to actions.onGhostlockClick,
+                        R.string.home_dirtyfrag to actions.onDirtyFragClick,
+                        R.string.home_shark to actions.onSharkClick,
+                    ).forEach { (labelRes, onClick) ->
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.16f))
+                                .border(0.75.dp, Color.White.copy(alpha = 0.30f), CircleShape)
+                                .clickable(onClick = onClick)
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                        ) {
+                            Text(
+                                text = stringResource(labelRes),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
