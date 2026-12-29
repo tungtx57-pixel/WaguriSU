@@ -1024,7 +1024,7 @@ internal fun FileManagerTextEditorOverlay(
                 }
 
                 // Floating Zoom HUD Pill
-                AnimatedVisibility(
+                androidx.compose.animation.AnimatedVisibility(
                     visible = zoomHudVisible,
                     enter = fadeIn(),
                     exit = fadeOut(),
