@@ -674,7 +674,12 @@ private fun MtLeftDrawerPanel(
             AnimatedVisibility(visible = toolsExpanded) {
                 Column {
                     DrawerNavRow(Icons.Rounded.Apps, stringResource(R.string.fm_extract_apps), theme, onOpenInstalledApps)
-                    DrawerNavRow(Icons.Rounded.Article, stringResource(R.string.fm_drawer_text_editor), theme, onOpenTextEditorBlank)
+                    val editorLabel = if (state.openEditorTabs.isNotEmpty()) {
+                        "${stringResource(R.string.fm_drawer_text_editor)} (${state.openEditorTabs.size})"
+                    } else {
+                        stringResource(R.string.fm_drawer_text_editor)
+                    }
+                    DrawerNavRow(Icons.Rounded.Article, editorLabel, theme, onOpenTextEditorBlank)
                     DrawerNavRow(Icons.Rounded.Terminal, stringResource(R.string.fm_drawer_terminal), theme, onOpenTerminalSimulator)
                     DrawerNavRow(Icons.Rounded.Search, stringResource(R.string.fm_search_title), theme, onOpenSearch)
                     DrawerNavRow(Icons.Rounded.Star, stringResource(R.string.fm_bookmarks), theme, onOpenBookmarks)
@@ -1287,6 +1292,7 @@ private fun FileTile(category: FileCategory, theme: FileManagerTheme) {
         FileCategory.CODE -> Icons.Rounded.Code to Color(0xFF354FA1)
         FileCategory.TEXT -> Icons.Rounded.Article to Color(0xFF354FA1)
         FileCategory.AUDIO_VIDEO -> Icons.Rounded.PlayArrow to Color(0xFF794B91)
+        FileCategory.VIDEO -> Icons.Rounded.PlayArrow to Color(0xFF7E57C2)
         FileCategory.BINARY -> Icons.Rounded.Description to Color(0xFF506778)
     }
     Box(Modifier.size(28.dp).background(background, RoundedCornerShape(5.dp)), contentAlignment = Alignment.Center) {

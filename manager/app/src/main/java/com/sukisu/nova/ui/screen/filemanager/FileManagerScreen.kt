@@ -52,9 +52,11 @@ fun FileManagerScreen() {
 
     val handleBack: () -> Unit = {
         when {
-            state.textEditor != null -> viewModel.closeTextEditor()
+            state.textEditor?.showPreferences == true -> viewModel.setEditorPreferencesOpen(false)
+            state.textEditor != null -> viewModel.minimizeTextEditor()
             state.hexViewer != null -> viewModel.closeHexViewer()
             state.diffViewer != null -> viewModel.closeDiffViewer()
+            state.videoViewer != null -> viewModel.closeVideoPlayer()
             state.imageViewer != null -> viewModel.closeImageViewer()
             state.activeDialog != null -> viewModel.dismissDialog()
             state.showInstalledApps -> viewModel.closeInstalledApps()
@@ -70,6 +72,7 @@ fun FileManagerScreen() {
         enabled = state.textEditor != null ||
             state.hexViewer != null ||
             state.diffViewer != null ||
+            state.videoViewer != null ||
             state.imageViewer != null ||
             state.activeDialog != null ||
             state.showInstalledApps ||
@@ -107,13 +110,49 @@ fun FileManagerScreen() {
 
                 state.textEditor != null -> FileManagerTextEditorOverlay(
                     editor = state.textEditor!!,
+                    openTabs = state.openEditorTabs,
+                    prefs = state.editorPrefs,
                     theme = theme,
                     topPadding = topPadding,
-                    onContentChange = viewModel::updateEditorContent,
+                    onPageTextChange = viewModel::updateEditorPageText,
+                    onReplaceSmoothRange = viewModel::replaceEditorRangeInSmoothMode,
                     onUndo = viewModel::editorUndo,
                     onRedo = viewModel::editorRedo,
                     onSave = viewModel::saveEditor,
+                    onSaveAs = viewModel::saveEditorAs,
+                    onReload = viewModel::reloadEditorFile,
+                    onDismissExternalModified = viewModel::dismissEditorExternalModified,
                     onEncodingChange = viewModel::setEditorEncoding,
+                    onLineEndingChange = viewModel::setEditorLineEnding,
+                    onSyntaxModeChange = viewModel::setEditorSyntaxMode,
+                    onToggleReadOnly = viewModel::toggleEditorReadOnly,
+                    onToggleSmoothMode = viewModel::toggleEditorSmoothMode,
+                    onSwitchPage = viewModel::switchEditorPage,
+                    onJumpToLine = viewModel::jumpToEditorLine,
+                    onRecordCursorJump = viewModel::recordEditorCursorPosition,
+                    onPrevPosition = viewModel::editorPrevPosition,
+                    onNextPosition = viewModel::editorNextPosition,
+                    onSearchAllPages = viewModel::searchEditorAllPages,
+                    onReplaceSingleMatch = viewModel::replaceEditorMatch,
+                    onReplaceAllMatches = viewModel::replaceAllEditorMatches,
+                    onComputeStats = viewModel::computeEditorStats,
+                    onOpenNewBlank = viewModel::openTextEditorBlank,
+                    onSwitchTab = viewModel::switchEditorTab,
+                    onCloseTab = viewModel::closeEditorTab,
+                    onCloseAllTabs = viewModel::closeAllEditorTabs,
+                    onMinimize = viewModel::minimizeTextEditor,
+                    onSetPreferencesOpen = viewModel::setEditorPreferencesOpen,
+                    onUpdatePrefs = viewModel::updateEditorPreferences,
+                    onCopyAll = copyText,
+                    onShareFile = {
+                        val ed = state.textEditor ?: return@FileManagerTextEditorOverlay
+                        viewModel.shareEntries(context, listOf(FileEntry(ed.title, ed.sourcePath, isDirectory = false)))
+                    },
+                    onOpenExternal = {
+                        val ed = state.textEditor ?: return@FileManagerTextEditorOverlay
+                        viewModel.openSystemOrShare(context, FileEntry(ed.title, ed.sourcePath, isDirectory = false), share = false)
+                    },
+                    onShowToast = viewModel::showToast,
                     onClose = viewModel::closeTextEditor,
                 )
 
@@ -132,6 +171,21 @@ fun FileManagerScreen() {
                     theme = theme,
                     topPadding = topPadding,
                     onClose = viewModel::closeDiffViewer,
+                )
+
+                state.videoViewer != null -> FileManagerVideoOverlay(
+                    video = state.videoViewer!!,
+                    theme = theme,
+                    topPadding = topPadding,
+                    onSwitchPlaylistIndex = viewModel::switchVideoPlaylistIndex,
+                    onOpenExternal = { path ->
+                        viewModel.openSystemOrShare(
+                            context,
+                            FileEntry(name = path.substringAfterLast('/'), path = path, isDirectory = false),
+                            share = false,
+                        )
+                    },
+                    onClose = viewModel::closeVideoPlayer,
                 )
 
                 state.imageViewer != null -> FileManagerImageOverlay(
@@ -173,7 +227,7 @@ fun FileManagerScreen() {
                     onGoHome = viewModel::goHome,
                     onOpenSearch = { viewModel.openDialog(FileManagerDialog.Search()) },
                     onOpenInstalledApps = { viewModel.openInstalledApps(forceRefresh = false) },
-                    onOpenTextEditorBlank = viewModel::openTextEditorBlank,
+                    onOpenTextEditorBlank = viewModel::resumeOrOpenTextEditor,
                     onOpenTerminalSimulator = {
                         val target = state.activePaneState.let { p ->
                             p.archive?.let { FileSystemEngine.parentOf(it.archivePath) } ?: p.currentPath
@@ -221,6 +275,7 @@ fun FileManagerScreen() {
                 onOpenHex = { viewModel.openHexViewer(it) },
                 onOpenArchive = { viewModel.openArchiveInPane(state.activePane, it) },
                 onOpenImage = viewModel::openImageViewer,
+                onOpenVideo = viewModel::openVideoPlayer,
                 onOpenSystem = { viewModel.openSystemOrShare(context, it, share = false) },
                 onShare = { viewModel.shareEntries(context, it) },
                 onExtractHere = viewModel::extractHere,

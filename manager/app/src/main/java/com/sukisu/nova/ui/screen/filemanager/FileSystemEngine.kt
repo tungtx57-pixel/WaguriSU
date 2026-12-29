@@ -38,7 +38,8 @@ internal object FileSystemEngine {
     )
 
     private val IMAGE_EXTENSIONS = setOf("png", "jpg", "jpeg", "webp", "gif", "bmp", "heic", "heif")
-    private val AUDIO_VIDEO_EXTENSIONS = setOf("mp3", "wav", "ogg", "flac", "m4a", "aac", "mp4", "mkv", "avi", "webm", "mov")
+    private val VIDEO_EXTENSIONS = setOf("mp4", "mkv", "webm", "mov", "avi", "3gp", "3gpp", "m4v", "ts", "mts", "flv", "wmv", "ogv")
+    private val AUDIO_EXTENSIONS = setOf("mp3", "wav", "ogg", "flac", "m4a", "aac", "opus", "amr", "wma")
 
     fun isScriptFile(name: String): Boolean {
         val lower = name.lowercase(Locale.ROOT)
@@ -46,6 +47,11 @@ internal object FileSystemEngine {
     }
 
     fun isRcFile(name: String): Boolean = name.endsWith(".rc", ignoreCase = true)
+
+    fun isVideoFile(name: String): Boolean {
+        val lower = name.lowercase(Locale.ROOT)
+        return lower.substringAfterLast('.', "") in VIDEO_EXTENSIONS
+    }
 
     fun normalizePath(raw: String): String {
         val trimmed = raw.trim().ifEmpty { "/" }
@@ -87,7 +93,8 @@ internal object FileSystemEngine {
             ext in CODE_EXTENSIONS -> FileCategory.CODE
             ext in TEXT_EXTENSIONS ||
                 lower in setOf("makefile", "build.prop", "module.prop", "hosts", "fstab", "passwd", "group", "readme") -> FileCategory.TEXT
-            ext in AUDIO_VIDEO_EXTENSIONS -> FileCategory.AUDIO_VIDEO
+            ext in VIDEO_EXTENSIONS -> FileCategory.VIDEO
+            ext in AUDIO_EXTENSIONS -> FileCategory.AUDIO_VIDEO
             else -> FileCategory.BINARY
         }
     }
@@ -486,6 +493,100 @@ internal object FileSystemEngine {
                 }
             }
             "${formatFileSize(total)} ($count files)"
+        }
+    }
+
+    data class StreamedTextResult(
+        val text: String,
+        val totalFileBytes: Long,
+        val truncatedByCap: Boolean,
+        val lastModified: Long,
+    )
+
+    fun getFileLastModified(path: String, useRoot: Boolean): Long = runCatching {
+        if (useRoot) {
+            val out = ShellUtils.fastCmd(getRootShell(globalMnt = true), "stat -c '%Y' ${path.shellQuote()} 2>/dev/null")
+            (out.trim().toLongOrNull() ?: 0L) * 1000L
+        } else {
+            File(path).lastModified()
+        }
+    }.getOrDefault(0L)
+
+    fun readFileStreamedText(
+        path: String,
+        useRoot: Boolean,
+        charset: java.nio.charset.Charset,
+        maxBytes: Long = 32L * 1024L * 1024L,
+    ): Result<StreamedTextResult> = runCatching {
+        val totalSize = getFileSize(path, useRoot)
+        val mtime = getFileLastModified(path, useRoot)
+        val cap = maxBytes.coerceIn(64L * 1024L, 64L * 1024L * 1024L)
+        val truncated = totalSize > cap
+        val initialBuf = minOf(totalSize.coerceAtLeast(1024L), cap, 512L * 1024L).toInt()
+        val rawBytes = openInputStream(path, useRoot).buffered(64 * 1024).use { input ->
+            val out = java.io.ByteArrayOutputStream(initialBuf)
+            val buffer = ByteArray(64 * 1024)
+            var readTotal = 0L
+            while (readTotal < cap) {
+                val allowed = minOf(buffer.size.toLong(), cap - readTotal).toInt()
+                val read = input.read(buffer, 0, allowed)
+                if (read <= 0) break
+                out.write(buffer, 0, read)
+                readTotal += read
+            }
+            out.toByteArray()
+        }
+        StreamedTextResult(
+            text = String(rawBytes, charset),
+            totalFileBytes = if (totalSize > 0L) totalSize else rawBytes.size.toLong(),
+            truncatedByCap = truncated,
+            lastModified = mtime,
+        )
+    }
+
+    fun writeTextStream(
+        path: String,
+        useRoot: Boolean,
+        charset: java.nio.charset.Charset,
+        writerBlock: (java.io.Writer) -> Unit,
+    ): Result<Unit> = runCatching {
+        if (useRoot) {
+            val temp = File.createTempFile("fm_save_", ".tmp", ksuApp.cacheDir)
+            try {
+                temp.outputStream().buffered(64 * 1024).use { out ->
+                    java.io.BufferedWriter(java.io.OutputStreamWriter(out, charset), 64 * 1024).use { writer ->
+                        writerBlock(writer)
+                        writer.flush()
+                    }
+                }
+                val shell = getRootShell(globalMnt = true)
+                val qSrc = temp.absolutePath.shellQuote()
+                val qDst = path.shellQuote()
+                val cmd = """
+                    if [ -e $qDst ]; then
+                        __m=$(stat -c '%a' $qDst 2>/dev/null)
+                        __o=$(stat -c '%u:%g' $qDst 2>/dev/null)
+                        cat $qSrc > $qDst || cp -f $qSrc $qDst
+                        [ -n "${'$'}__m" ] && chmod "${'$'}__m" $qDst 2>/dev/null
+                        [ -n "${'$'}__o" ] && chown "${'$'}__o" $qDst 2>/dev/null
+                    else
+                        cp -f $qSrc $qDst
+                    fi
+                """.trimIndent()
+                val res = shell.newJob().add(cmd).to(ArrayList<String>(), ArrayList<String>()).exec()
+                check(res.isSuccess) { res.err.joinToString("\n").ifBlank { "write failed" } }
+            } finally {
+                temp.delete()
+            }
+        } else {
+            val target = File(path)
+            target.parentFile?.mkdirs()
+            FileOutputStream(target, false).buffered(64 * 1024).use { out ->
+                java.io.BufferedWriter(java.io.OutputStreamWriter(out, charset), 64 * 1024).use { writer ->
+                    writerBlock(writer)
+                    writer.flush()
+                }
+            }
         }
     }
 
