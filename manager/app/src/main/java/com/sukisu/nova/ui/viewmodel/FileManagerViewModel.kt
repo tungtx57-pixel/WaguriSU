@@ -43,8 +43,17 @@ import com.sukisu.nova.ui.screen.filemanager.ScriptRunnerState
 import com.sukisu.nova.ui.screen.filemanager.SortMode
 import com.sukisu.nova.ui.screen.filemanager.StorageSpaceInfo
 import com.sukisu.nova.ui.screen.filemanager.TerminalPreferences
+import com.sukisu.nova.ui.screen.filemanager.DocumentStats
+import com.sukisu.nova.ui.screen.filemanager.EditorFontChoice
+import com.sukisu.nova.ui.screen.filemanager.EditorLineEnding
+import com.sukisu.nova.ui.screen.filemanager.EditorSearchMatch
+import com.sukisu.nova.ui.screen.filemanager.EditorSyntaxMode
+import com.sukisu.nova.ui.screen.filemanager.EditorTabSummary
+import com.sukisu.nova.ui.screen.filemanager.PagedTextDocument
 import com.sukisu.nova.ui.screen.filemanager.TextDiffEngine
+import com.sukisu.nova.ui.screen.filemanager.TextEditorPreferences
 import com.sukisu.nova.ui.screen.filemanager.TextEditorState
+import com.sukisu.nova.ui.screen.filemanager.VideoViewerState
 import com.sukisu.nova.ui.screen.filemanager.Vt100TerminalEmulator
 import com.sukisu.nova.ui.util.rootAvailable
 import kotlinx.coroutines.Dispatchers
@@ -70,12 +79,39 @@ class FileManagerViewModel(
     private val initialRoot: Boolean? = null,
 ) : ViewModel() {
 
+    private data class EditorSessionHolder(
+        val tabId: String,
+        val title: String,
+        val sourcePath: String,
+        val isRoot: Boolean,
+        val archivePath: String? = null,
+        val archiveEntryPath: String? = null,
+        val archiveStagedPath: String? = null,
+        val doc: PagedTextDocument,
+        var encoding: String = "UTF-8",
+        var lineEnding: EditorLineEnding = EditorLineEnding.LF,
+        var syntaxMode: EditorSyntaxMode = EditorSyntaxMode.AUTO,
+        var readOnly: Boolean = false,
+        val isAxmlDecoded: Boolean = false,
+        var isSmoothMode: Boolean = false,
+        val isDiskPagedReadOnly: Boolean = false,
+        var totalFileBytes: Long = 0L,
+        var fileLastModifiedAtLoad: Long = 0L,
+        var externalModifiedPrompt: Boolean = false,
+    )
+
     private val _uiState = MutableStateFlow(FileManagerUiState())
     val uiState: StateFlow<FileManagerUiState> = _uiState.asStateFlow()
 
     private val prefs = ksuApp.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val listingJobs = mutableMapOf<PaneSide, Job>()
     private var searchJob: Job? = null
+
+    private val editorSessions = linkedMapOf<String, EditorSessionHolder>()
+    private var activeEditorTabId: String? = null
+    private var editorTabSeq: Long = 0L
+    private var editorSyncSeq: Long = 0L
+    @Volatile private var stagedVideoPath: String? = null
 
     private val pinToken = Any()
     private val terminalEmulator = Vt100TerminalEmulator(initialCols = 56, initialRows = 32, reply = ::sendTerminalText)
@@ -112,7 +148,7 @@ class FileManagerViewModel(
                         ?: if (root) "/" else ksuApp.filesDir.absolutePath
                     Triple(root, dir, ScriptExecutionEngine.detectExpansionPack())
                 }
-                _uiState.update { it.copy(terminalPrefs = loadTerminalPreferences(), expansionPackLabel = pack) }
+                _uiState.update { it.copy(terminalPrefs = loadTerminalPreferences(), editorPrefs = loadEditorPreferences(), expansionPackLabel = pack) }
                 openTerminalSimulator(dir, root)
                 return@launch
             }
@@ -135,6 +171,7 @@ class FileManagerViewModel(
                     internalStorage = sdSpace,
                     activeDiskInfo = FileSystemEngine.getStorageSpace(homeDir) ?: sdSpace,
                     terminalPrefs = loadTerminalPreferences(),
+                    editorPrefs = loadEditorPreferences(),
                     expansionPackLabel = extLabel,
                 )
             }
@@ -536,6 +573,7 @@ class FileManagerViewModel(
             FileCategory.APK -> openApkInspector(entry)
             FileCategory.ARCHIVE -> openArchiveInPane(side, entry)
             FileCategory.IMAGE -> openImageViewer(entry)
+            FileCategory.VIDEO -> openVideoPlayer(entry)
             FileCategory.SCRIPT -> openScriptActionDialog(entry)
             FileCategory.CODE, FileCategory.TEXT -> openTextEditor(entry)
             else -> {
@@ -1031,34 +1069,172 @@ class FileManagerViewModel(
         }
     }
 
+    private fun publishEditorState(
+        session: EditorSessionHolder? = activeEditorTabId?.let { editorSessions[it] },
+        bumpSync: Boolean = false,
+        pendingCursorOffset: Int? = null,
+        pendingJumpLineInPage: Int? = null,
+        isSaving: Boolean = false,
+        showPreferences: Boolean = _uiState.value.textEditor?.showPreferences ?: false,
+        toast: String? = null,
+    ) {
+        if (bumpSync) editorSyncSeq++
+        val tabs = editorSessions.values.map { s ->
+            EditorTabSummary(
+                tabId = s.tabId,
+                title = s.title,
+                sourcePath = s.sourcePath,
+                isDirty = s.doc.isDirty,
+                readOnly = s.readOnly,
+            )
+        }
+        val stateSnap = session?.let { s ->
+            val page = s.doc.currentPage()
+            TextEditorState(
+                tabId = s.tabId,
+                title = s.title,
+                sourcePath = s.sourcePath,
+                isRoot = s.isRoot,
+                archivePath = s.archivePath,
+                archiveEntryPath = s.archiveEntryPath,
+                archiveStagedPath = s.archiveStagedPath,
+                encoding = s.encoding,
+                lineEnding = s.lineEnding,
+                syntaxMode = s.syntaxMode,
+                readOnly = s.readOnly,
+                isAxmlDecoded = s.isAxmlDecoded,
+                isSmoothMode = s.isSmoothMode,
+                isDiskPagedReadOnly = s.isDiskPagedReadOnly,
+                totalFileBytes = s.totalFileBytes,
+                totalCharCount = s.doc.totalCharCount(),
+                totalLineCount = s.doc.totalLineCount(),
+                pageCount = s.doc.pageCount(),
+                currentPageIndex = s.doc.currentPageIndex,
+                currentPageStartLine = page.startLineOneBased,
+                currentPageText = page.content,
+                isDirty = !s.readOnly && s.doc.isDirty,
+                canUndo = s.doc.canUndo,
+                canRedo = s.doc.canRedo,
+                canGoPrevPosition = s.doc.canGoPrevPosition,
+                canGoNextPosition = s.doc.canGoNextPosition,
+                isSaving = isSaving,
+                showPreferences = showPreferences,
+                externalSyncVersion = editorSyncSeq,
+                pendingCursorOffset = pendingCursorOffset,
+                pendingJumpLineInPage = pendingJumpLineInPage,
+                fileLastModifiedAtLoad = s.fileLastModifiedAtLoad,
+                externalModifiedPrompt = s.externalModifiedPrompt,
+            )
+        }
+        _uiState.update { st ->
+            st.copy(
+                textEditor = stateSnap,
+                openEditorTabs = tabs,
+                toastMessage = toast ?: st.toastMessage,
+            )
+        }
+    }
+
+    private fun createEditorSession(
+        title: String,
+        sourcePath: String,
+        isRoot: Boolean,
+        rawText: String,
+        totalBytes: Long,
+        encoding: String = "UTF-8",
+        readOnly: Boolean = false,
+        isAxmlDecoded: Boolean = false,
+        isDiskPagedReadOnly: Boolean = false,
+        archivePath: String? = null,
+        archiveEntryPath: String? = null,
+        archiveStagedPath: String? = null,
+        lastModified: Long = 0L,
+    ): EditorSessionHolder {
+        val prefsNow = _uiState.value.editorPrefs
+        val doc = PagedTextDocument.fromRawText(rawText, prefsNow.autoPageSizeChars)
+        val totalChars = doc.totalCharCount()
+        val autoSmooth = totalChars > prefsNow.smoothModeThresholdChars || doc.pageCount() > 1 || isDiskPagedReadOnly
+        val tabId = "tab_${++editorTabSeq}"
+        val holder = EditorSessionHolder(
+            tabId = tabId,
+            title = title,
+            sourcePath = sourcePath,
+            isRoot = isRoot,
+            archivePath = archivePath,
+            archiveEntryPath = archiveEntryPath,
+            archiveStagedPath = archiveStagedPath,
+            doc = doc,
+            encoding = encoding,
+            lineEnding = doc.originalLineEnding,
+            syntaxMode = EditorSyntaxMode.AUTO,
+            readOnly = readOnly || isDiskPagedReadOnly,
+            isAxmlDecoded = isAxmlDecoded,
+            isSmoothMode = autoSmooth,
+            isDiskPagedReadOnly = isDiskPagedReadOnly,
+            totalFileBytes = if (totalBytes > 0L) totalBytes else rawText.length.toLong(),
+            fileLastModifiedAtLoad = lastModified,
+        )
+        editorSessions[tabId] = holder
+        activeEditorTabId = tabId
+        return holder
+    }
+
     fun openTextEditor(entry: FileEntry, encoding: String = "UTF-8") {
         dismissDialog()
+        val existing = editorSessions.values.firstOrNull { it.archivePath == null && it.sourcePath == entry.path }
+        if (existing != null) {
+            activeEditorTabId = existing.tabId
+            publishEditorState(existing, bumpSync = true, showPreferences = false)
+            checkEditorExternalModified()
+            return
+        }
         val useRoot = _uiState.value.isRootEnabled
         runBusy(ksuApp.getString(R.string.fm_editor_title)) {
+            val charset = runCatching { Charset.forName(encoding) }.getOrDefault(Charsets.UTF_8)
             val res = withContext(Dispatchers.IO) {
-                FileSystemEngine.readFileBytes(entry.path, useRoot, maxBytes = 2 * 1024 * 1024)
+                FileSystemEngine.readFileStreamedText(
+                    path = entry.path,
+                    useRoot = useRoot,
+                    charset = charset,
+                    maxBytes = MAX_EDITABLE_FILE_BYTES,
+                )
             }
-            res.onSuccess { bytes ->
-                val isAxml = entry.name.lowercase(Locale.ROOT).endsWith(".xml") && AxmlDecoder.isBinaryXml(bytes)
-                val decoded = if (isAxml) {
-                    AxmlDecoder.decode(bytes)
+            res.onSuccess { streamed ->
+                val isAxml = entry.name.lowercase(Locale.ROOT).endsWith(".xml") &&
+                    streamed.text.length >= 4 &&
+                    withContext(Dispatchers.IO) {
+                        FileSystemEngine.readFileBytes(entry.path, useRoot, maxBytes = 2 * 1024 * 1024)
+                            .map { b -> if (AxmlDecoder.isBinaryXml(b)) b else null }
+                            .getOrNull()
+                    } != null
+                val decodedText = if (isAxml) {
+                    withContext(Dispatchers.Default) {
+                        val rawBytes = FileSystemEngine.readFileBytes(entry.path, useRoot, maxBytes = 8 * 1024 * 1024).getOrNull()
+                        if (rawBytes != null && AxmlDecoder.isBinaryXml(rawBytes)) AxmlDecoder.decode(rawBytes) else streamed.text
+                    }
                 } else {
-                    String(bytes, runCatching { Charset.forName(encoding) }.getOrDefault(Charsets.UTF_8))
+                    streamed.text
                 }
-                _uiState.update {
-                    it.copy(
-                        textEditor = TextEditorState(
-                            title = entry.name,
-                            sourcePath = entry.path,
-                            isRoot = useRoot,
-                            content = decoded,
-                            originalContent = decoded,
-                            encoding = encoding,
-                            readOnly = isAxml,
-                            isAxmlDecoded = isAxml,
-                        ),
+                val session = withContext(Dispatchers.Default) {
+                    createEditorSession(
+                        title = entry.name,
+                        sourcePath = entry.path,
+                        isRoot = useRoot,
+                        rawText = decodedText,
+                        totalBytes = streamed.totalFileBytes,
+                        encoding = encoding,
+                        readOnly = isAxml || streamed.truncatedByCap,
+                        isAxmlDecoded = isAxml,
+                        isDiskPagedReadOnly = streamed.truncatedByCap,
+                        lastModified = streamed.lastModified,
                     )
                 }
+                val toast = when {
+                    streamed.truncatedByCap -> ksuApp.getString(R.string.fm_editor_large_readonly_notice, FileSystemEngine.formatFileSize(streamed.totalFileBytes))
+                    session.isSmoothMode && session.doc.pageCount() > 1 -> ksuApp.getString(R.string.fm_editor_paged_notice, session.doc.pageCount())
+                    else -> null
+                }
+                publishEditorState(session, bumpSync = true, pendingCursorOffset = 0, showPreferences = false, toast = toast)
             }.onFailure {
                 showToast(ksuApp.getString(R.string.fm_op_failed, it.message ?: "read"))
             }
@@ -1069,12 +1245,42 @@ class FileManagerViewModel(
         val entryPath = entry.archiveEntryPath ?: return
         val lower = entry.name.lowercase(Locale.ROOT)
         runBusy(entry.name) {
+            if (FileSystemEngine.isVideoFile(entry.name)) {
+                val destDir = File(ksuApp.cacheDir, "fm_video").apply { mkdirs() }
+                val safeName = entry.name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                val targetFile = File(destDir, "${System.currentTimeMillis()}_$safeName")
+                val extractRes = withContext(Dispatchers.IO) {
+                    ArchiveEngine.extractEntryToFile(File(archive.stagedFilePath), entryPath, targetFile)
+                }
+                extractRes.onSuccess { extracted ->
+                    cleanupStagedVideo()
+                    stagedVideoPath = extracted.absolutePath
+                    _uiState.update {
+                        it.copy(
+                            videoViewer = VideoViewerState(
+                                title = entry.name,
+                                sourcePath = extracted.absolutePath,
+                                playFilePath = extracted.absolutePath,
+                                sizeBytes = extracted.length(),
+                                isTempStaged = true,
+                            ),
+                        )
+                    }
+                }.onFailure {
+                    targetFile.delete()
+                    showToast(ksuApp.getString(R.string.fm_op_failed, it.message ?: "video"))
+                }
+                return@runBusy
+            }
+
+            val isImage = lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".webp")
+            val capBytes = if (isImage) 16 * 1024 * 1024 else MAX_EDITABLE_FILE_BYTES.toInt()
             val bytesRes = withContext(Dispatchers.IO) {
-                ArchiveEngine.readArchiveEntryBytes(File(archive.stagedFilePath), entryPath, 2 * 1024 * 1024)
+                ArchiveEngine.readArchiveEntryBytes(File(archive.stagedFilePath), entryPath, capBytes)
             }
             bytesRes.onSuccess { bytes ->
                 when {
-                    lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".webp") -> {
+                    isImage -> {
                         val imgFile = withContext(Dispatchers.IO) {
                             File(ksuApp.cacheDir, "fm_img_${System.currentTimeMillis()}_${entry.name.replace('/', '_')}")
                                 .apply { writeBytes(bytes) }
@@ -1091,40 +1297,40 @@ class FileManagerViewModel(
                     }
                     lower.endsWith(".xml") && AxmlDecoder.isBinaryXml(bytes) -> {
                         val xml = withContext(Dispatchers.Default) { AxmlDecoder.decode(bytes) }
-                        _uiState.update {
-                            it.copy(
-                                textEditor = TextEditorState(
-                                    title = entry.name,
-                                    sourcePath = entry.path,
-                                    isRoot = archive.isRootSource,
-                                    archivePath = archive.archivePath,
-                                    archiveEntryPath = entryPath,
-                                    archiveStagedPath = archive.stagedFilePath,
-                                    content = xml,
-                                    originalContent = xml,
-                                    readOnly = true,
-                                    isAxmlDecoded = true,
-                                ),
+                        val session = withContext(Dispatchers.Default) {
+                            createEditorSession(
+                                title = entry.name,
+                                sourcePath = entry.path,
+                                isRoot = archive.isRootSource,
+                                rawText = xml,
+                                totalBytes = bytes.size.toLong(),
+                                readOnly = true,
+                                isAxmlDecoded = true,
+                                archivePath = archive.archivePath,
+                                archiveEntryPath = entryPath,
+                                archiveStagedPath = archive.stagedFilePath,
                             )
                         }
+                        publishEditorState(session, bumpSync = true, pendingCursorOffset = 0, showPreferences = false)
                     }
-                    FileSystemEngine.isLikelyText(entry) || lower.endsWith(".arsc").not() && looksLikeText(bytes) -> {
+                    FileSystemEngine.isLikelyText(entry) || (lower.endsWith(".arsc").not() && looksLikeText(bytes)) -> {
                         val content = bytes.toString(Charsets.UTF_8)
-                        _uiState.update {
-                            it.copy(
-                                textEditor = TextEditorState(
-                                    title = entry.name,
-                                    sourcePath = entry.path,
-                                    isRoot = archive.isRootSource,
-                                    archivePath = archive.archivePath,
-                                    archiveEntryPath = entryPath,
-                                    archiveStagedPath = archive.stagedFilePath,
-                                    content = content,
-                                    originalContent = content,
-                                    readOnly = !archive.isModifiableZip,
-                                ),
+                        val truncated = bytes.size >= capBytes
+                        val session = withContext(Dispatchers.Default) {
+                            createEditorSession(
+                                title = entry.name,
+                                sourcePath = entry.path,
+                                isRoot = archive.isRootSource,
+                                rawText = content,
+                                totalBytes = maxOf(entry.size, bytes.size.toLong()),
+                                readOnly = !archive.isModifiableZip || truncated,
+                                isDiskPagedReadOnly = truncated,
+                                archivePath = archive.archivePath,
+                                archiveEntryPath = entryPath,
+                                archiveStagedPath = archive.stagedFilePath,
                             )
                         }
+                        publishEditorState(session, bumpSync = true, pendingCursorOffset = 0, showPreferences = false)
                     }
                     else -> {
                         val hexFile = withContext(Dispatchers.IO) {
@@ -1161,102 +1367,338 @@ class FileManagerViewModel(
         return nonPrintable * 10 < sample
     }
 
-    fun updateEditorContent(newContent: String) {
-        _uiState.update { state ->
-            val ed = state.textEditor ?: return@update state
-            if (ed.readOnly || ed.content == newContent) return@update state
-            state.copy(
-                textEditor = ed.copy(
-                    undoStack = (ed.undoStack + ed.content).takeLast(30),
-                    redoStack = emptyList(),
-                    content = newContent,
-                ),
-            )
-        }
+    fun updateEditorPageText(newText: String, cursorBefore: Int, cursorAfter: Int) {
+        val s = activeEditorTabId?.let { editorSessions[it] } ?: return
+        if (s.readOnly || s.isDiskPagedReadOnly) return
+        if (!s.doc.applyPageEdit(newText, cursorBefore, cursorAfter, coalesce = true)) return
+        publishEditorState(s, bumpSync = false)
+    }
+
+    fun replaceEditorRangeInSmoothMode(start: Int, end: Int, replacement: String) {
+        val s = activeEditorTabId?.let { editorSessions[it] } ?: return
+        if (s.readOnly || s.isDiskPagedReadOnly) return
+        if (!s.doc.applyRangeEdit(s.doc.currentPageIndex, start, end, replacement)) return
+        publishEditorState(s, bumpSync = true)
     }
 
     fun editorUndo() {
-        _uiState.update { state ->
-            val ed = state.textEditor ?: return@update state
-            val prev = ed.undoStack.lastOrNull() ?: return@update state
-            state.copy(
-                textEditor = ed.copy(
-                    content = prev,
-                    undoStack = ed.undoStack.dropLast(1),
-                    redoStack = (ed.redoStack + ed.content).takeLast(30),
-                ),
+        val s = activeEditorTabId?.let { editorSessions[it] } ?: return
+        val restoredCursor = s.doc.undo() ?: return
+        publishEditorState(s, bumpSync = true, pendingCursorOffset = restoredCursor)
+    }
+
+    fun editorRedo() {
+        val s = activeEditorTabId?.let { editorSessions[it] } ?: return
+        val restoredCursor = s.doc.redo() ?: return
+        publishEditorState(s, bumpSync = true, pendingCursorOffset = restoredCursor)
+    }
+
+    fun switchEditorPage(pageIndex: Int) {
+        val s = activeEditorTabId?.let { editorSessions[it] } ?: return
+        s.doc.switchPage(pageIndex)
+        publishEditorState(s, bumpSync = true, pendingCursorOffset = 0, pendingJumpLineInPage = 0)
+    }
+
+    fun jumpToEditorLine(lineOneBased: Int) {
+        val s = activeEditorTabId?.let { editorSessions[it] } ?: return
+        val (pageIdx, lineInPage) = s.doc.findPageAndLineForGlobalLine(lineOneBased)
+        s.doc.switchPage(pageIdx)
+        val offset = s.doc.offsetForLineInPage(pageIdx, lineInPage)
+        publishEditorState(s, bumpSync = true, pendingCursorOffset = offset, pendingJumpLineInPage = lineInPage)
+    }
+
+    fun recordEditorCursorPosition(offsetInPage: Int) {
+        val s = activeEditorTabId?.let { editorSessions[it] } ?: return
+        s.doc.recordCursorJump(s.doc.currentPageIndex, offsetInPage)
+    }
+
+    fun editorPrevPosition() {
+        val s = activeEditorTabId?.let { editorSessions[it] } ?: return
+        val bm = s.doc.goPreviousPosition() ?: return
+        val (lineInPage, _) = s.doc.lineAndColumnForOffset(bm.pageIndex, bm.offsetInPage)
+        val relLine = (lineInPage - s.doc.pageAt(bm.pageIndex).startLineOneBased).coerceAtLeast(0)
+        publishEditorState(s, bumpSync = true, pendingCursorOffset = bm.offsetInPage, pendingJumpLineInPage = relLine)
+    }
+
+    fun editorNextPosition() {
+        val s = activeEditorTabId?.let { editorSessions[it] } ?: return
+        val bm = s.doc.goNextPosition() ?: return
+        val (lineInPage, _) = s.doc.lineAndColumnForOffset(bm.pageIndex, bm.offsetInPage)
+        val relLine = (lineInPage - s.doc.pageAt(bm.pageIndex).startLineOneBased).coerceAtLeast(0)
+        publishEditorState(s, bumpSync = true, pendingCursorOffset = bm.offsetInPage, pendingJumpLineInPage = relLine)
+    }
+
+    suspend fun searchEditorAllPages(
+        query: String,
+        caseSensitive: Boolean,
+        regex: Boolean,
+        wholeWord: Boolean,
+    ): List<EditorSearchMatch> {
+        val s = activeEditorTabId?.let { editorSessions[it] } ?: return emptyList()
+        return s.doc.searchAllPages(query, caseSensitive, regex, wholeWord)
+    }
+
+    fun replaceEditorMatch(match: EditorSearchMatch, replacement: String) {
+        val s = activeEditorTabId?.let { editorSessions[it] } ?: return
+        if (s.readOnly || s.isDiskPagedReadOnly) return
+        val cursor = s.doc.replaceMatch(match, replacement) ?: return
+        publishEditorState(s, bumpSync = true, pendingCursorOffset = cursor)
+    }
+
+    fun replaceAllEditorMatches(
+        query: String,
+        replacement: String,
+        caseSensitive: Boolean,
+        regex: Boolean,
+        wholeWord: Boolean,
+    ) {
+        val s = activeEditorTabId?.let { editorSessions[it] } ?: return
+        if (s.readOnly || s.isDiskPagedReadOnly) return
+        viewModelScope.launch {
+            val count = withContext(Dispatchers.Default) {
+                s.doc.replaceAll(query, replacement, caseSensitive, regex, wholeWord)
+            }
+            publishEditorState(
+                s,
+                bumpSync = true,
+                toast = ksuApp.getString(R.string.fm_editor_replaced_count, count),
             )
         }
     }
 
-    fun editorRedo() {
-        _uiState.update { state ->
-            val ed = state.textEditor ?: return@update state
-            val next = ed.redoStack.lastOrNull() ?: return@update state
-            state.copy(
-                textEditor = ed.copy(
-                    content = next,
-                    redoStack = ed.redoStack.dropLast(1),
-                    undoStack = (ed.undoStack + ed.content).takeLast(30),
-                ),
-            )
+    fun computeEditorStats(): DocumentStats {
+        val s = activeEditorTabId?.let { editorSessions[it] }
+            ?: return DocumentStats(0L, 0L, 1, 1, 0L)
+        return s.doc.computeStats(s.totalFileBytes)
+    }
+
+    fun setEditorSyntaxMode(mode: EditorSyntaxMode) {
+        val s = activeEditorTabId?.let { editorSessions[it] } ?: return
+        s.syntaxMode = mode
+        publishEditorState(s, bumpSync = false)
+    }
+
+    fun setEditorLineEnding(lineEnding: EditorLineEnding) {
+        val s = activeEditorTabId?.let { editorSessions[it] } ?: return
+        s.lineEnding = lineEnding
+        publishEditorState(s, bumpSync = false)
+    }
+
+    fun toggleEditorReadOnly() {
+        val s = activeEditorTabId?.let { editorSessions[it] } ?: return
+        if (s.isAxmlDecoded || s.isDiskPagedReadOnly) return
+        s.readOnly = !s.readOnly
+        publishEditorState(s, bumpSync = false)
+    }
+
+    fun toggleEditorSmoothMode() {
+        val s = activeEditorTabId?.let { editorSessions[it] } ?: return
+        s.isSmoothMode = !s.isSmoothMode
+        publishEditorState(s, bumpSync = true, pendingCursorOffset = 0)
+    }
+
+    fun dismissEditorExternalModified() {
+        val s = activeEditorTabId?.let { editorSessions[it] } ?: return
+        s.externalModifiedPrompt = false
+        publishEditorState(s, bumpSync = false)
+    }
+
+    private fun checkEditorExternalModified() {
+        if (!_uiState.value.editorPrefs.checkFileModified) return
+        val s = activeEditorTabId?.let { editorSessions[it] } ?: return
+        if (s.archivePath != null || s.fileLastModifiedAtLoad <= 0L) return
+        viewModelScope.launch {
+            val mtime = withContext(Dispatchers.IO) {
+                FileSystemEngine.getFileLastModified(s.sourcePath, s.isRoot)
+            }
+            if (mtime > s.fileLastModifiedAtLoad && !s.externalModifiedPrompt) {
+                s.externalModifiedPrompt = true
+                publishEditorState(s, bumpSync = false)
+            }
+        }
+    }
+
+    fun reloadEditorFile() {
+        val s = activeEditorTabId?.let { editorSessions[it] } ?: return
+        if (s.archivePath != null) return
+        val tabId = s.tabId
+        runBusy(s.title) {
+            val charset = runCatching { Charset.forName(s.encoding) }.getOrDefault(Charsets.UTF_8)
+            val res = withContext(Dispatchers.IO) {
+                FileSystemEngine.readFileStreamedText(s.sourcePath, s.isRoot, charset, MAX_EDITABLE_FILE_BYTES)
+            }
+            res.onSuccess { streamed ->
+                val rebuilt = withContext(Dispatchers.Default) {
+                    PagedTextDocument.fromRawText(streamed.text, _uiState.value.editorPrefs.autoPageSizeChars)
+                }
+                val newHolder = s.copy(
+                    doc = rebuilt,
+                    lineEnding = rebuilt.originalLineEnding,
+                    totalFileBytes = streamed.totalFileBytes,
+                    fileLastModifiedAtLoad = streamed.lastModified,
+                    externalModifiedPrompt = false,
+                )
+                editorSessions[tabId] = newHolder
+                publishEditorState(newHolder, bumpSync = true, pendingCursorOffset = 0, toast = ksuApp.getString(R.string.fm_editor_reloaded))
+            }.onFailure {
+                showToast(ksuApp.getString(R.string.fm_op_failed, it.message ?: "reload"))
+            }
         }
     }
 
     fun setEditorEncoding(encoding: String) {
-        val ed = _uiState.value.textEditor ?: return
-        if (ed.archivePath != null || ed.isAxmlDecoded) return
+        val s = activeEditorTabId?.let { editorSessions[it] } ?: return
+        if (s.archivePath != null || s.isAxmlDecoded) return
+        val tabId = s.tabId
         viewModelScope.launch {
-            val bytes = withContext(Dispatchers.IO) {
-                FileSystemEngine.readFileBytes(ed.sourcePath, ed.isRoot, 2 * 1024 * 1024).getOrNull()
+            val charset = runCatching { Charset.forName(encoding) }.getOrDefault(Charsets.UTF_8)
+            val streamed = withContext(Dispatchers.IO) {
+                FileSystemEngine.readFileStreamedText(s.sourcePath, s.isRoot, charset, MAX_EDITABLE_FILE_BYTES).getOrNull()
             } ?: return@launch
-            val text = String(bytes, runCatching { Charset.forName(encoding) }.getOrDefault(Charsets.UTF_8))
-            _uiState.update { state ->
-                val cur = state.textEditor ?: return@update state
-                state.copy(textEditor = cur.copy(content = text, originalContent = text, encoding = encoding, undoStack = emptyList(), redoStack = emptyList()))
+            val rebuilt = withContext(Dispatchers.Default) {
+                PagedTextDocument.fromRawText(streamed.text, _uiState.value.editorPrefs.autoPageSizeChars)
             }
+            val updated = s.copy(
+                doc = rebuilt,
+                encoding = encoding,
+                lineEnding = rebuilt.originalLineEnding,
+                totalFileBytes = streamed.totalFileBytes,
+                fileLastModifiedAtLoad = streamed.lastModified,
+                externalModifiedPrompt = false,
+            )
+            editorSessions[tabId] = updated
+            publishEditorState(updated, bumpSync = true, pendingCursorOffset = 0)
         }
     }
 
     fun saveEditor() {
-        val ed = _uiState.value.textEditor ?: return
-        if (ed.readOnly || ed.isSaving) return
-        _uiState.update { it.copy(textEditor = ed.copy(isSaving = true)) }
+        val s = activeEditorTabId?.let { editorSessions[it] } ?: return
+        if (s.readOnly || s.isDiskPagedReadOnly) return
+        publishEditorState(s, isSaving = true)
         viewModelScope.launch {
-            val charset = runCatching { Charset.forName(ed.encoding) }.getOrDefault(Charsets.UTF_8)
-            val bytes = ed.content.toByteArray(charset)
+            val charset = runCatching { Charset.forName(s.encoding) }.getOrDefault(Charsets.UTF_8)
             val res = withContext(Dispatchers.IO) {
-                if (ed.archivePath != null && ed.archiveEntryPath != null && ed.archiveStagedPath != null) {
-                    val f = File(ed.archiveStagedPath)
-                    ArchiveEngine.updateEntryInZip(f, ed.archiveEntryPath, bytes).getOrThrow()
-                    FileSystemEngine.syncFileToDestination(f, ed.archivePath, ed.isRoot)
+                if (s.archivePath != null && s.archiveEntryPath != null && s.archiveStagedPath != null) {
+                    val bytes = s.doc.reassemble(s.lineEnding).toByteArray(charset)
+                    val f = File(s.archiveStagedPath)
+                    ArchiveEngine.updateEntryInZip(f, s.archiveEntryPath, bytes).getOrThrow()
+                    FileSystemEngine.syncFileToDestination(f, s.archivePath, s.isRoot)
                 } else {
-                    FileSystemEngine.writeFileBytes(ed.sourcePath, bytes, ed.isRoot)
+                    FileSystemEngine.writeTextStream(s.sourcePath, s.isRoot, charset) { writer ->
+                        s.doc.writeTo(writer, s.lineEnding)
+                    }
                 }
             }
             res.onSuccess {
-                _uiState.update { state ->
-                    val cur = state.textEditor ?: return@update state
-                    state.copy(
-                        textEditor = cur.copy(originalContent = cur.content, isSaving = false),
-                        toastMessage = ksuApp.getString(R.string.fm_editor_saved),
-                    )
+                s.doc.markSaved()
+                s.externalModifiedPrompt = false
+                if (s.archivePath == null) {
+                    val newMtime = withContext(Dispatchers.IO) {
+                        FileSystemEngine.getFileLastModified(s.sourcePath, s.isRoot)
+                    }
+                    s.fileLastModifiedAtLoad = newMtime
+                    s.totalFileBytes = withContext(Dispatchers.IO) { FileSystemEngine.getFileSize(s.sourcePath, s.isRoot) }
                 }
+                publishEditorState(s, isSaving = false, toast = ksuApp.getString(R.string.fm_editor_saved))
                 refreshBoth()
             }.onFailure { err ->
-                _uiState.update { state ->
-                    val cur = state.textEditor ?: return@update state
-                    state.copy(
-                        textEditor = cur.copy(isSaving = false),
-                        toastMessage = ksuApp.getString(R.string.fm_editor_save_failed, err.message ?: "error"),
-                    )
-                }
+                publishEditorState(
+                    s,
+                    isSaving = false,
+                    toast = ksuApp.getString(R.string.fm_editor_save_failed, err.message ?: "error"),
+                )
             }
         }
     }
 
-    fun closeTextEditor() {
+    fun saveEditorAs(destPath: String) {
+        val s = activeEditorTabId?.let { editorSessions[it] } ?: return
+        if (s.isDiskPagedReadOnly || destPath.isBlank()) return
+        val normalized = FileSystemEngine.normalizePath(destPath)
+        val useRoot = _uiState.value.isRootEnabled
+        publishEditorState(s, isSaving = true)
+        viewModelScope.launch {
+            val charset = runCatching { Charset.forName(s.encoding) }.getOrDefault(Charsets.UTF_8)
+            val res = withContext(Dispatchers.IO) {
+                FileSystemEngine.writeTextStream(normalized, useRoot, charset) { writer ->
+                    s.doc.writeTo(writer, s.lineEnding)
+                }
+            }
+            res.onSuccess {
+                s.doc.markSaved()
+                val newMtime = withContext(Dispatchers.IO) { FileSystemEngine.getFileLastModified(normalized, useRoot) }
+                val newSize = withContext(Dispatchers.IO) { FileSystemEngine.getFileSize(normalized, useRoot) }
+                val updated = s.copy(
+                    title = normalized.substringAfterLast('/'),
+                    sourcePath = normalized,
+                    isRoot = useRoot,
+                    archivePath = null,
+                    archiveEntryPath = null,
+                    archiveStagedPath = null,
+                    readOnly = false,
+                    totalFileBytes = newSize,
+                    fileLastModifiedAtLoad = newMtime,
+                    externalModifiedPrompt = false,
+                )
+                editorSessions[s.tabId] = updated
+                publishEditorState(updated, isSaving = false, toast = ksuApp.getString(R.string.fm_editor_saved))
+                refreshBoth()
+            }.onFailure { err ->
+                publishEditorState(
+                    s,
+                    isSaving = false,
+                    toast = ksuApp.getString(R.string.fm_editor_save_failed, err.message ?: "error"),
+                )
+            }
+        }
+    }
+
+    fun switchEditorTab(tabId: String) {
+        val target = editorSessions[tabId] ?: return
+        activeEditorTabId = tabId
+        publishEditorState(target, bumpSync = true, showPreferences = false)
+        checkEditorExternalModified()
+    }
+
+    fun minimizeTextEditor() {
         _uiState.update { it.copy(textEditor = null) }
+    }
+
+    fun resumeOrOpenTextEditor() {
+        closeDrawer()
+        val active = activeEditorTabId?.let { editorSessions[it] } ?: editorSessions.values.lastOrNull()
+        if (active != null) {
+            activeEditorTabId = active.tabId
+            publishEditorState(active, bumpSync = true, showPreferences = false)
+            checkEditorExternalModified()
+        } else {
+            openTextEditorBlank()
+        }
+    }
+
+    fun closeEditorTab(tabId: String) {
+        editorSessions.remove(tabId)
+        if (activeEditorTabId == tabId) {
+            activeEditorTabId = editorSessions.keys.lastOrNull()
+        }
+        val next = activeEditorTabId?.let { editorSessions[it] }
+        publishEditorState(next, bumpSync = true, showPreferences = false)
+    }
+
+    fun closeAllEditorTabs() {
+        editorSessions.clear()
+        activeEditorTabId = null
+        publishEditorState(null, bumpSync = true, showPreferences = false)
+    }
+
+    fun closeTextEditor() {
+        val cur = activeEditorTabId ?: return
+        closeEditorTab(cur)
+    }
+
+    fun setEditorPreferencesOpen(open: Boolean) {
+        val s = activeEditorTabId?.let { editorSessions[it] } ?: return
+        publishEditorState(s, showPreferences = open)
     }
 
     fun openHexViewer(entry: FileEntry, forceNonRoot: Boolean = false, isArchiveReadOnly: Boolean = false) {
@@ -1381,6 +1823,62 @@ class FileManagerViewModel(
 
     fun closeImageViewer() {
         _uiState.update { it.copy(imageViewer = null) }
+    }
+
+    fun openVideoPlayer(entry: FileEntry, playlistOverride: List<FileEntry>? = null) {
+        dismissDialog()
+        val useRoot = _uiState.value.isRootEnabled
+        val playlist = playlistOverride ?: visibleEntries(_uiState.value.activePaneState)
+            .filter { !it.isDirectory && !it.isArchiveEntry && FileSystemEngine.isVideoFile(it.name) }
+        val idx = playlist.indexOfFirst { it.path == entry.path }.coerceAtLeast(0)
+        runBusy(entry.name) {
+            val res = withContext(Dispatchers.IO) {
+                val directFile = File(entry.path)
+                if (directFile.exists() && directFile.canRead()) {
+                    Result.success(directFile to false)
+                } else {
+                    FileSystemEngine.stageToCache(entry.path, useRoot, "fm_video").map { it to true }
+                }
+            }
+            res.onSuccess { (file, isTemp) ->
+                cleanupStagedVideo()
+                if (isTemp) stagedVideoPath = file.absolutePath
+                _uiState.update {
+                    it.copy(
+                        videoViewer = VideoViewerState(
+                            title = entry.name,
+                            sourcePath = entry.path,
+                            playFilePath = file.absolutePath,
+                            sizeBytes = if (entry.size > 0L) entry.size else file.length(),
+                            isTempStaged = isTemp,
+                            playlist = if (playlist.isNotEmpty()) playlist else listOf(entry),
+                            currentIndex = idx,
+                        ),
+                    )
+                }
+            }.onFailure {
+                showToast(ksuApp.getString(R.string.fm_op_failed, it.message ?: "video"))
+            }
+        }
+    }
+
+    fun switchVideoPlaylistIndex(newIndex: Int) {
+        val cur = _uiState.value.videoViewer ?: return
+        val next = cur.playlist.getOrNull(newIndex) ?: return
+        openVideoPlayer(next, playlistOverride = cur.playlist)
+    }
+
+    fun closeVideoPlayer() {
+        _uiState.update { it.copy(videoViewer = null) }
+        cleanupStagedVideo()
+    }
+
+    private fun cleanupStagedVideo() {
+        val path = stagedVideoPath ?: return
+        stagedVideoPath = null
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { File(path).delete() }
+        }
     }
 
     fun compareSelectedFiles() {
@@ -1645,20 +2143,18 @@ class FileManagerViewModel(
     fun openTextEditorBlank() {
         closeDrawer()
         val dir = _uiState.value.activePaneState.currentPath
-        val targetPath = FileSystemEngine.joinPath(dir, "untitled.txt")
-        _uiState.update {
-            it.copy(
-                textEditor = TextEditorState(
-                    title = "untitled.txt",
-                    sourcePath = targetPath,
-                    isRoot = _uiState.value.isRootEnabled,
-                    content = "",
-                    originalContent = "",
-                    encoding = "UTF-8",
-                    readOnly = false,
-                ),
-            )
-        }
+        val targetPath = FileSystemEngine.joinPath(dir, "untitled_${editorTabSeq + 1}.txt")
+        val session = createEditorSession(
+            title = targetPath.substringAfterLast('/'),
+            sourcePath = targetPath,
+            isRoot = _uiState.value.isRootEnabled,
+            rawText = "",
+            totalBytes = 0L,
+            encoding = "UTF-8",
+            readOnly = false,
+        )
+        session.isSmoothMode = false
+        publishEditorState(session, bumpSync = true, pendingCursorOffset = 0, showPreferences = false)
     }
 
     fun openAppExtractor(includeSystem: Boolean = false) {
@@ -1737,6 +2233,80 @@ class FileManagerViewModel(
             .putBoolean(KEY_TERM_DOUBLE_CONFIRM, next.doubleConfirmExit)
             .apply()
         _uiState.update { it.copy(terminalPrefs = next) }
+    }
+
+    private fun loadEditorPreferences(): TextEditorPreferences = TextEditorPreferences(
+        fontChoice = runCatching {
+            EditorFontChoice.valueOf(prefs.getString(KEY_ED_FONT, EditorFontChoice.MONOSPACE.name) ?: EditorFontChoice.MONOSPACE.name)
+        }.getOrDefault(EditorFontChoice.MONOSPACE),
+        fontSizeSp = prefs.getFloat(KEY_ED_FONT_SIZE, 13.5f).coerceIn(6f, 32f),
+        lineSpacingMultiplier = prefs.getFloat(KEY_ED_LINE_SPACING, 1.25f).coerceIn(1.0f, 2.0f),
+        wordWrap = prefs.getBoolean(KEY_ED_WORD_WRAP, true),
+        wrapWithoutSplittingWords = prefs.getBoolean(KEY_ED_WRAP_WORD, true),
+        showLineNumbers = prefs.getBoolean(KEY_ED_LINE_NUMBERS, true),
+        fixedLineNumbers = prefs.getBoolean(KEY_ED_FIXED_LINE_NUMBERS, false),
+        showSoftWrapArrows = prefs.getBoolean(KEY_ED_WRAP_ARROWS, true),
+        showBlankSymbols = prefs.getBoolean(KEY_ED_BLANK_SYMBOLS, false),
+        hideSingleSpace = prefs.getBoolean(KEY_ED_HIDE_SINGLE_SPACE, true),
+        showAsciiControlChars = prefs.getBoolean(KEY_ED_ASCII_CTRL, false),
+        showUnicodeControlChars = prefs.getBoolean(KEY_ED_UNICODE_CTRL, true),
+        autoIndent = prefs.getBoolean(KEY_ED_AUTO_INDENT, true),
+        useTabsForIndent = prefs.getBoolean(KEY_ED_USE_TABS, false),
+        tabSize = prefs.getInt(KEY_ED_TAB_SIZE, 4).coerceIn(2, 8),
+        showIndentGuides = prefs.getBoolean(KEY_ED_INDENT_GUIDES, true),
+        syntaxHighlight = prefs.getBoolean(KEY_ED_SYNTAX_HL, true),
+        codeCompletion = prefs.getBoolean(KEY_ED_CODE_COMPLETION, true),
+        applyCompletionOnEnter = prefs.getBoolean(KEY_ED_COMPLETION_ENTER, true),
+        showFunctionBar = prefs.getBoolean(KEY_ED_FUNCTION_BAR, true),
+        functionBarSymbols = prefs.getString(KEY_ED_FUNCTION_BAR_SYMBOLS, TextEditorPreferences.DEFAULT_FUNCTION_BAR_SYMBOLS)
+            ?.ifBlank { TextEditorPreferences.DEFAULT_FUNCTION_BAR_SYMBOLS }
+            ?: TextEditorPreferences.DEFAULT_FUNCTION_BAR_SYMBOLS,
+        pinchToZoom = prefs.getBoolean(KEY_ED_PINCH_ZOOM, true),
+        autoPageSizeChars = prefs.getInt(KEY_ED_PAGE_SIZE, 100_000).coerceIn(20_000, 10_000_000),
+        smoothModeThresholdChars = prefs.getInt(KEY_ED_SMOOTH_THRESHOLD, 40_000).coerceIn(10_000, 2_000_000),
+        checkFileModified = prefs.getBoolean(KEY_ED_CHECK_MODIFIED, true),
+        doubleConfirmExit = prefs.getBoolean(KEY_ED_DOUBLE_EXIT, false),
+    )
+
+    fun updateEditorPreferences(transform: (TextEditorPreferences) -> TextEditorPreferences) {
+        val next = transform(_uiState.value.editorPrefs).let {
+            it.copy(
+                fontSizeSp = it.fontSizeSp.coerceIn(6f, 32f),
+                lineSpacingMultiplier = it.lineSpacingMultiplier.coerceIn(1.0f, 2.0f),
+                tabSize = it.tabSize.coerceIn(2, 8),
+                autoPageSizeChars = it.autoPageSizeChars.coerceIn(20_000, 10_000_000),
+                smoothModeThresholdChars = it.smoothModeThresholdChars.coerceIn(10_000, 2_000_000),
+            )
+        }
+        prefs.edit()
+            .putString(KEY_ED_FONT, next.fontChoice.name)
+            .putFloat(KEY_ED_FONT_SIZE, next.fontSizeSp)
+            .putFloat(KEY_ED_LINE_SPACING, next.lineSpacingMultiplier)
+            .putBoolean(KEY_ED_WORD_WRAP, next.wordWrap)
+            .putBoolean(KEY_ED_WRAP_WORD, next.wrapWithoutSplittingWords)
+            .putBoolean(KEY_ED_LINE_NUMBERS, next.showLineNumbers)
+            .putBoolean(KEY_ED_FIXED_LINE_NUMBERS, next.fixedLineNumbers)
+            .putBoolean(KEY_ED_WRAP_ARROWS, next.showSoftWrapArrows)
+            .putBoolean(KEY_ED_BLANK_SYMBOLS, next.showBlankSymbols)
+            .putBoolean(KEY_ED_HIDE_SINGLE_SPACE, next.hideSingleSpace)
+            .putBoolean(KEY_ED_ASCII_CTRL, next.showAsciiControlChars)
+            .putBoolean(KEY_ED_UNICODE_CTRL, next.showUnicodeControlChars)
+            .putBoolean(KEY_ED_AUTO_INDENT, next.autoIndent)
+            .putBoolean(KEY_ED_USE_TABS, next.useTabsForIndent)
+            .putInt(KEY_ED_TAB_SIZE, next.tabSize)
+            .putBoolean(KEY_ED_INDENT_GUIDES, next.showIndentGuides)
+            .putBoolean(KEY_ED_SYNTAX_HL, next.syntaxHighlight)
+            .putBoolean(KEY_ED_CODE_COMPLETION, next.codeCompletion)
+            .putBoolean(KEY_ED_COMPLETION_ENTER, next.applyCompletionOnEnter)
+            .putBoolean(KEY_ED_FUNCTION_BAR, next.showFunctionBar)
+            .putString(KEY_ED_FUNCTION_BAR_SYMBOLS, next.functionBarSymbols)
+            .putBoolean(KEY_ED_PINCH_ZOOM, next.pinchToZoom)
+            .putInt(KEY_ED_PAGE_SIZE, next.autoPageSizeChars)
+            .putInt(KEY_ED_SMOOTH_THRESHOLD, next.smoothModeThresholdChars)
+            .putBoolean(KEY_ED_CHECK_MODIFIED, next.checkFileModified)
+            .putBoolean(KEY_ED_DOUBLE_EXIT, next.doubleConfirmExit)
+            .apply()
+        _uiState.update { it.copy(editorPrefs = next) }
     }
 
     fun setTerminalPreferencesOpen(open: Boolean) {
@@ -2266,23 +2836,27 @@ class FileManagerViewModel(
         val handle = activeSession
         val asRoot = scriptAsRoot
         val temps = scriptTempFiles
+        val videoTemp = stagedVideoPath
         activeSession = null
         scriptTempFiles = emptyList()
+        stagedVideoPath = null
         ptyResizeJob?.cancel()
         snapshotTickerJob?.cancel()
         scriptJob?.cancel()
         terminalWriteQueue.close()
-        if (handle != null || temps.isNotEmpty()) {
+        if (handle != null || temps.isNotEmpty() || videoTemp != null) {
             Thread {
                 handle?.kill()
                 handle?.close()
                 ScriptExecutionEngine.cleanupTempFiles(temps, asRoot)
+                videoTemp?.let { runCatching { File(it).delete() } }
             }.start()
         }
         super.onCleared()
     }
 
     companion object {
+        private const val MAX_EDITABLE_FILE_BYTES = 32L * 1024L * 1024L
         private const val PREFS_NAME = "wagurisu_fm_prefs"
         private const val KEY_BOOKMARKS = "custom_bookmarks"
         private const val KEY_SCRIPT_ENV_MODE = "script_env_mode"
@@ -2291,6 +2865,33 @@ class FileManagerViewModel(
         private const val KEY_TERM_BOLD = "term_bold_font"
         private const val KEY_TERM_KEEP_BLACK = "term_keep_black"
         private const val KEY_TERM_DOUBLE_CONFIRM = "term_double_confirm"
+
+        private const val KEY_ED_FONT = "ed_font_choice"
+        private const val KEY_ED_FONT_SIZE = "ed_font_size_sp"
+        private const val KEY_ED_LINE_SPACING = "ed_line_spacing"
+        private const val KEY_ED_WORD_WRAP = "ed_word_wrap"
+        private const val KEY_ED_WRAP_WORD = "ed_wrap_word"
+        private const val KEY_ED_LINE_NUMBERS = "ed_line_numbers"
+        private const val KEY_ED_FIXED_LINE_NUMBERS = "ed_fixed_line_numbers"
+        private const val KEY_ED_WRAP_ARROWS = "ed_wrap_arrows"
+        private const val KEY_ED_BLANK_SYMBOLS = "ed_blank_symbols"
+        private const val KEY_ED_HIDE_SINGLE_SPACE = "ed_hide_single_space"
+        private const val KEY_ED_ASCII_CTRL = "ed_ascii_ctrl"
+        private const val KEY_ED_UNICODE_CTRL = "ed_unicode_ctrl"
+        private const val KEY_ED_AUTO_INDENT = "ed_auto_indent"
+        private const val KEY_ED_USE_TABS = "ed_use_tabs"
+        private const val KEY_ED_TAB_SIZE = "ed_tab_size"
+        private const val KEY_ED_INDENT_GUIDES = "ed_indent_guides"
+        private const val KEY_ED_SYNTAX_HL = "ed_syntax_hl"
+        private const val KEY_ED_CODE_COMPLETION = "ed_code_completion"
+        private const val KEY_ED_COMPLETION_ENTER = "ed_completion_enter"
+        private const val KEY_ED_FUNCTION_BAR = "ed_function_bar"
+        private const val KEY_ED_FUNCTION_BAR_SYMBOLS = "ed_function_bar_symbols"
+        private const val KEY_ED_PINCH_ZOOM = "ed_pinch_zoom"
+        private const val KEY_ED_PAGE_SIZE = "ed_page_size_chars"
+        private const val KEY_ED_SMOOTH_THRESHOLD = "ed_smooth_threshold_chars"
+        private const val KEY_ED_CHECK_MODIFIED = "ed_check_modified"
+        private const val KEY_ED_DOUBLE_EXIT = "ed_double_exit"
 
         fun computeBatchRename(
             original: String,

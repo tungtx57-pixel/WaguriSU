@@ -26,6 +26,7 @@ enum class FileCategory {
     CODE,
     TEXT,
     AUDIO_VIDEO,
+    VIDEO,
     BINARY,
 }
 
@@ -181,25 +182,114 @@ data class SearchResultEntry(
     val matchSnippet: String? = null,
 )
 
+enum class EditorLineEnding(val separator: String, val label: String) {
+    LF("\n", "LF"),
+    CRLF("\r\n", "CRLF"),
+    CR("\r", "CR"),
+}
+
+enum class EditorFontChoice {
+    NORMAL,
+    MONOSPACE,
+}
+
+enum class EditorSyntaxMode(val label: String) {
+    AUTO("Auto"),
+    NONE("Plain text"),
+    SHELL("Shell / RC"),
+    JSON("JSON"),
+    XML("XML / HTML"),
+    PROPERTIES("Properties / INI"),
+    KOTLIN_JAVA("Kotlin / Java"),
+    C_CPP("C / C++ / Rust"),
+    JAVASCRIPT("JS / TS"),
+    PYTHON("Python"),
+    YAML("YAML"),
+    MARKDOWN("Markdown"),
+    SQL("SQL"),
+    DIFF("Diff / Patch"),
+}
+
+@Immutable
+data class TextEditorPreferences(
+    val fontChoice: EditorFontChoice = EditorFontChoice.MONOSPACE,
+    val fontSizeSp: Float = 13.5f,
+    val lineSpacingMultiplier: Float = 1.25f,
+    val wordWrap: Boolean = true,
+    val wrapWithoutSplittingWords: Boolean = true,
+    val showLineNumbers: Boolean = true,
+    val fixedLineNumbers: Boolean = false,
+    val showSoftWrapArrows: Boolean = true,
+    val showBlankSymbols: Boolean = false,
+    val hideSingleSpace: Boolean = true,
+    val showAsciiControlChars: Boolean = false,
+    val showUnicodeControlChars: Boolean = true,
+    val autoIndent: Boolean = true,
+    val useTabsForIndent: Boolean = false,
+    val tabSize: Int = 4,
+    val showIndentGuides: Boolean = true,
+    val syntaxHighlight: Boolean = true,
+    val codeCompletion: Boolean = true,
+    val applyCompletionOnEnter: Boolean = true,
+    val showFunctionBar: Boolean = true,
+    val functionBarSymbols: String = DEFAULT_FUNCTION_BAR_SYMBOLS,
+    val pinchToZoom: Boolean = true,
+    val autoPageSizeChars: Int = 100_000,
+    val smoothModeThresholdChars: Int = 40_000,
+    val checkFileModified: Boolean = true,
+    val doubleConfirmExit: Boolean = false,
+) {
+    companion object {
+        const val DEFAULT_FUNCTION_BAR_SYMBOLS =
+            "→ / + - * = < > \" ' ( ) [ ] { } ; : $ | & # _ \\"
+    }
+}
+
+@Immutable
+data class EditorTabSummary(
+    val tabId: String,
+    val title: String,
+    val sourcePath: String,
+    val isDirty: Boolean,
+    val readOnly: Boolean,
+)
+
 @Immutable
 data class TextEditorState(
+    val tabId: String,
     val title: String,
     val sourcePath: String,
     val isRoot: Boolean,
     val archivePath: String? = null,
     val archiveEntryPath: String? = null,
     val archiveStagedPath: String? = null,
-    val content: String,
-    val originalContent: String,
     val encoding: String = "UTF-8",
+    val lineEnding: EditorLineEnding = EditorLineEnding.LF,
+    val syntaxMode: EditorSyntaxMode = EditorSyntaxMode.AUTO,
     val readOnly: Boolean = false,
     val isAxmlDecoded: Boolean = false,
+    val isSmoothMode: Boolean = false,
+    val isDiskPagedReadOnly: Boolean = false,
+    val totalFileBytes: Long = 0L,
+    val totalCharCount: Long = 0L,
+    val totalLineCount: Int = 1,
+    val pageCount: Int = 1,
+    val currentPageIndex: Int = 0,
+    val currentPageStartLine: Int = 1,
+    val currentPageText: String = "",
+    val isDirty: Boolean = false,
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false,
+    val canGoPrevPosition: Boolean = false,
+    val canGoNextPosition: Boolean = false,
     val isSaving: Boolean = false,
-    val undoStack: List<String> = emptyList(),
-    val redoStack: List<String> = emptyList(),
-) {
-    val isDirty: Boolean get() = !readOnly && content != originalContent
-}
+    val showPreferences: Boolean = false,
+    val externalSyncVersion: Long = 0L,
+    val pendingCursorOffset: Int? = null,
+    val pendingJumpLineInPage: Int? = null,
+    val fileLastModifiedAtLoad: Long = 0L,
+    val externalModifiedPrompt: Boolean = false,
+)
 
 @Immutable
 data class HexViewerState(
@@ -272,6 +362,17 @@ data class ImageViewerState(
     val title: String,
     val displayFilePath: String,
     val sizeBytes: Long,
+)
+
+@Immutable
+data class VideoViewerState(
+    val title: String,
+    val sourcePath: String,
+    val playFilePath: String,
+    val sizeBytes: Long,
+    val isTempStaged: Boolean = false,
+    val playlist: List<FileEntry> = emptyList(),
+    val currentIndex: Int = 0,
 )
 
 enum class ScriptEnvMode {
@@ -380,9 +481,12 @@ data class FileManagerUiState(
     val bookmarks: List<BookmarkItem> = emptyList(),
     val activeDialog: FileManagerDialog? = null,
     val textEditor: TextEditorState? = null,
+    val openEditorTabs: List<EditorTabSummary> = emptyList(),
+    val editorPrefs: TextEditorPreferences = TextEditorPreferences(),
     val hexViewer: HexViewerState? = null,
     val diffViewer: DiffViewerState? = null,
     val imageViewer: ImageViewerState? = null,
+    val videoViewer: VideoViewerState? = null,
     val scriptRunner: ScriptRunnerState? = null,
     val showDrawer: Boolean = false,
     val showInstalledApps: Boolean = false,

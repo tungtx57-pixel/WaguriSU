@@ -60,6 +60,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.InstallMobile
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
@@ -305,6 +306,7 @@ internal fun FileManagerDialogsHost(
     onOpenHex: (FileEntry) -> Unit,
     onOpenArchive: (FileEntry) -> Unit,
     onOpenImage: (FileEntry) -> Unit,
+    onOpenVideo: (FileEntry) -> Unit,
     onOpenSystem: (FileEntry) -> Unit,
     onShare: (List<FileEntry>) -> Unit,
     onExtractHere: (FileEntry) -> Unit,
@@ -569,15 +571,17 @@ internal fun FileManagerDialogsHost(
                                 }
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     OpenWithTile(Icons.Rounded.Image, stringResource(R.string.fm_open_image), Color(0xFFEC407A), theme, Modifier.weight(1f)) { onOpenImage(e) }
+                                    OpenWithTile(Icons.Rounded.PlayCircle, stringResource(R.string.fm_open_video), Color(0xFF7E57C2), theme, Modifier.weight(1f)) { onOpenVideo(e) }
                                     OpenWithTile(Icons.Rounded.Extension, stringResource(R.string.fm_open_archive), Color(0xFFFF9800), theme, Modifier.weight(1f)) { onOpenArchive(e) }
-                                    OpenWithTile(Icons.Rounded.Android, stringResource(R.string.fm_apk_info), Color(0xFF66BB6A), theme, Modifier.weight(1f)) { onInspectApk(e) }
                                 }
-                                if (dlg.isKsuModuleZip) {
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OpenWithTile(Icons.Rounded.Android, stringResource(R.string.fm_apk_info), Color(0xFF66BB6A), theme, Modifier.weight(1f)) { onInspectApk(e) }
+                                    if (dlg.isKsuModuleZip) {
                                         OpenWithTile(Icons.Rounded.Extension, stringResource(R.string.fm_flash_module), theme.rootColor, theme, Modifier.weight(1f)) { onFlashModule(e) }
-                                        Spacer(Modifier.weight(1f))
+                                    } else {
                                         Spacer(Modifier.weight(1f))
                                     }
+                                    Spacer(Modifier.weight(1f))
                                 }
                             }
                         } else {

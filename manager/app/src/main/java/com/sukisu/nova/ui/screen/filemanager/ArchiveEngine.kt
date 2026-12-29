@@ -163,6 +163,33 @@ internal object ArchiveEngine {
         return out.toByteArray()
     }
 
+    fun extractEntryToFile(archiveFile: File, entryPath: String, destFile: File): Result<File> = runCatching {
+        val target = entryPath.trimStart('/')
+        destFile.parentFile?.mkdirs()
+        if (isZipLike(archiveFile.name)) {
+            ZipFile(archiveFile).use { zip ->
+                val entry = zip.getEntry(target) ?: error("Entry not found: $target")
+                zip.getInputStream(entry).use { input ->
+                    FileOutputStream(destFile).use { out -> input.copyTo(out, bufferSize = 64 * 1024) }
+                }
+            }
+        } else {
+            openTarStream(archiveFile).use { tar ->
+                var found = false
+                while (true) {
+                    val e = tar.nextEntry ?: break
+                    if (e.name.trimStart('/') == target && !e.isDirectory) {
+                        FileOutputStream(destFile).use { out -> tar.copyTo(out, bufferSize = 64 * 1024) }
+                        found = true
+                        break
+                    }
+                }
+                check(found) { "Entry not found: $target" }
+            }
+        }
+        destFile
+    }
+
     fun extractArchive(
         archiveFile: File,
         selectedEntryPaths: List<String>?,
