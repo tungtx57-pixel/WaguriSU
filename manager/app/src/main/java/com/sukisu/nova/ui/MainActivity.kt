@@ -164,6 +164,9 @@ import com.sukisu.nova.ui.screen.templateeditor.TemplateEditorScreen
 import com.sukisu.nova.ui.screen.terminal.TerminalScreen
 import com.sukisu.nova.ui.screen.umountmanager.UmountManagerScreen
 import com.sukisu.nova.ui.screen.builtinzygisk.BuiltinZygiskScreen
+import com.sukisu.nova.ui.screen.DirtyFragScreen
+import com.sukisu.nova.ui.screen.GhostlockScreen
+import com.sukisu.nova.ui.screen.SharkScreen
 import com.sukisu.nova.ui.theme.AiAssistantMaterialTheme
 import com.sukisu.nova.ui.theme.KernelSUTheme
 import com.sukisu.nova.ui.theme.LocalColorMode
@@ -559,6 +562,9 @@ class MainActivity : ComponentActivity() {
                                 entry<Route.CpuSpoof>(swipeDismiss = swipeDismiss) { CpuSpoofScreen() }
                                 entry<Route.VersionSpoof>(swipeDismiss = swipeDismiss) { VersionSpoofScreen() }
                                 entry<Route.BuiltinZygisk>(swipeDismiss = swipeDismiss) { BuiltinZygiskScreen() }
+                                entry<Route.Ghostlock>(swipeDismiss = swipeDismiss) { GhostlockScreen() }
+                                entry<Route.DirtyFrag>(swipeDismiss = swipeDismiss) { DirtyFragScreen() }
+                                entry<Route.Shark>(swipeDismiss = swipeDismiss) { SharkScreen() }
                                 entry<Route.AiAssistant>(swipeDismiss = swipeDismiss) {
                                     if (!AiFeatureBridge.isAvailable) {
                                         LaunchedEffect(Unit) { navigator.pop() }

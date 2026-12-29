@@ -8,3 +8,8 @@ libmmrl-kernelsu.so
 libadbroot.so
 # Release builds randomize the daemon and JNI library names.
 *.so
+!arm64-v8a/libghostlock.so
+!arm64-v8a/libk*.so
+!arm64-v8a/libdfroot.so
+!arm64-v8a/libbootstrap.so
+arm64-v8a/libksud.so

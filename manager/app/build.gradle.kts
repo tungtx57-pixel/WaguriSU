@@ -187,9 +187,17 @@ apksign {
     keyPasswordProperty = "KEY_PASSWORD"
 }
 
+val localProtocPath: String? = providers.gradleProperty("waguriLocalProtoc").orNull
+
 protobuf {
     protoc {
-        artifact = libs.protobuf.protoc.get().toString()
+        // arm64 hosts cannot exec the Maven x86_64 protoc artifact; a native protoc
+        // is supplied via -PwaguriLocalProtoc=/path/to/protoc
+        if (localProtocPath != null) {
+            path = localProtocPath
+        } else {
+            artifact = libs.protobuf.protoc.get().toString()
+        }
     }
     generateProtoTasks {
         ofNonTest().forEach { task ->
@@ -395,6 +403,9 @@ dependencies {
     implementation(libs.com.github.topjohnwu.libsu.io)
 
     implementation(libs.dev.rikka.rikkax.parcelablelist)
+    implementation(libs.dev.rikka.shizuku.api)
+    implementation(libs.dev.rikka.shizuku.provider)
+    implementation(libs.typesafe.config)
 
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)

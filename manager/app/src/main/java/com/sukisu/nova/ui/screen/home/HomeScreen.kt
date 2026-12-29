@@ -144,6 +144,9 @@ fun HomePager(
         onOpenAi = { navigator.push(Route.AiAssistant) },
         onOpenTerminal = { navigator.push(Route.Terminal()) },
         onOpenFileManager = { navigator.push(Route.FileManager) },
+        onGhostlockClick = { navigator.push(Route.Ghostlock) },
+        onDirtyFragClick = { navigator.push(Route.DirtyFrag) },
+        onSharkClick = { navigator.push(Route.Shark) },
         onOpenThemeStore = {
             themeStoreConfirmDialog.showConfirm(
                 title = themeStoreTitle,
