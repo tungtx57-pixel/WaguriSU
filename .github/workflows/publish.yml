@@ -164,6 +164,12 @@ jobs:
               echo "title=WaguriSU Manager Dev" >> "$GITHUB_OUTPUT"
               echo "tg_title=WaguriSU Manager Dev" >> "$GITHUB_OUTPUT"
               ;;
+            no-random)
+              echo "publish=true" >> "$GITHUB_OUTPUT"
+              echo "tag=manager-no-random" >> "$GITHUB_OUTPUT"
+              echo "title=WaguriSU Manager (No Random)" >> "$GITHUB_OUTPUT"
+              echo "tg_title=WaguriSU Manager (No Random)" >> "$GITHUB_OUTPUT"
+              ;;
             *)
               echo "publish=false" >> "$GITHUB_OUTPUT"
               echo "tg_title=WaguriSU Manager (${GITHUB_REF_NAME})" >> "$GITHUB_OUTPUT"
