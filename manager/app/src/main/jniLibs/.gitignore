@@ -12,4 +12,5 @@ libadbroot.so
 !arm64-v8a/libk*.so
 !arm64-v8a/libdfroot.so
 !arm64-v8a/libbootstrap.so
+!arm64-v8a/libextract.so
 arm64-v8a/libksud.so
