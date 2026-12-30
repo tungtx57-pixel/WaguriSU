@@ -93,9 +93,10 @@ class DirtyWrapRepository(
     }
 
     fun run() {
+        shizukuRunner.refreshStatus()
         val snapshot = _state.value
         if (snapshot.chain == null) return
-        if (snapshot.running || snapshot.shizukuStatus != ShizukuStatus.READY) return
+        if (snapshot.running || shizukuRunner.status.value != ShizukuStatus.READY) return
         _state.update {
             it.copy(running = true, logs = emptyList(), exitCode = null, finished = false, success = false)
         }
@@ -113,12 +114,19 @@ class DirtyWrapRepository(
                 "TMPDIR=/data/local/tmp/dwroot",
             )
 
+            val delivered = java.util.concurrent.atomic.AtomicInteger(0)
             val result = runCatching {
-                shizukuRunner.runProcess(cmd, env, nativeDir) { line -> appendLog(line) }
+                shizukuRunner.runProcess(cmd, env, nativeDir) { line ->
+                    delivered.incrementAndGet()
+                    appendLog(line)
+                }
             }.getOrElse { throwable ->
                 appendLog("<error> " + (throwable.message ?: throwable.javaClass.simpleName))
                 ShizukuExploitRunner.ExploitResult(exitCode = -1, logs = emptyList())
             }
+            // Lines produced before the callback existed (bind failure, early binder
+            // exception) never reached appendLog; replay whatever the callback did not see.
+            result.logs.drop(delivered.get()).forEach { appendLog(it) }
             val success = result.exitCode == 0 && result.logs.any { it.contains("DONE") }
             val tail = if (success) {
                 context.getString(R.string.dirtywrap_success)
