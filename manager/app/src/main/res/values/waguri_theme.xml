@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="waguri_theme_local_export">Local export: .waguri with Kaorios icon colors (off: .sukisu)</string>
+    <string name="waguri_theme_import_message">Waguri theme · Select Colors to apply the Kaorios home icon palette. Other sections are optional.</string>
+</resources>

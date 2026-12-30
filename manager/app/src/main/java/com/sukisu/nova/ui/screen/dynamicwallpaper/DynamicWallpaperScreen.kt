@@ -51,6 +51,7 @@ data class DynamicWallpaperPreviewUiState(
     val hasStaged: Boolean = false,
     val hasSaved: Boolean = false,
     val busy: Boolean = false,
+    val canApply: Boolean = false,
     val rendererFailed: Boolean = false,
     val rendererError: String = "",
     val showRemoveConfirm: Boolean = false,
@@ -74,6 +75,7 @@ data class DynamicWallpaperPreviewActions(
     val onConfirmRemove: () -> Unit = {},
     val onSetMuted: (Boolean) -> Unit = {},
     val onRetryRenderer: () -> Unit = {},
+    val onRendererReady: () -> Unit = {},
     val onRendererError: (String) -> Unit = {},
     val onTransformChange: (DynamicWallpaperTransform) -> Unit = {},
     val onSelectFit: (DynamicWallpaperFit) -> Unit = {},
@@ -114,8 +116,6 @@ fun DynamicWallpaperScreen(card: Boolean = false) {
 
     var stagedPath by rememberSaveable { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var rendererFailed by remember { mutableStateOf(false) }
-    var rendererError by remember { mutableStateOf("") }
     var showRemoveConfirm by remember { mutableStateOf(false) }
     var transform by remember(target) { mutableStateOf(savedTransform) }
 
@@ -138,6 +138,13 @@ fun DynamicWallpaperScreen(card: Boolean = false) {
         savedUpdatedAt
     }
 
+    // Readiness belongs to this exact selection, not to the last successful preview.
+    var rendererReady by remember(previewPath, previewUpdatedAt) { mutableStateOf(false) }
+    var rendererFailed by remember(previewPath, previewUpdatedAt) { mutableStateOf(false) }
+    var rendererError by remember(previewPath, previewUpdatedAt) { mutableStateOf("") }
+    fun canApply(): Boolean = stagedActive && stagedPath == previewPath && rendererReady &&
+        !rendererFailed && !busy
+
     // Copying or promoting a large file must finish before the screen can disappear.
     BackHandler(enabled = busy) { }
     BackHandler(enabled = !busy) {
@@ -145,10 +152,6 @@ fun DynamicWallpaperScreen(card: Boolean = false) {
         navigator.pop()
     }
 
-    LaunchedEffect(previewPath, previewUpdatedAt) {
-        rendererFailed = false
-        rendererError = ""
-    }
     // Pinch/pan changes are cheap in memory; persist them once the gesture settles.
     LaunchedEffect(transform) {
         if (transform != savedTransform) {
@@ -196,7 +199,7 @@ fun DynamicWallpaperScreen(card: Boolean = false) {
                     rendererError = ""
                     Toast.makeText(
                         context,
-                        R.string.dynamic_wallpaper_unsupported,
+                        R.string.video_wallpaper_unsupported,
                         Toast.LENGTH_LONG,
                     ).show()
                 }
@@ -227,10 +230,10 @@ fun DynamicWallpaperScreen(card: Boolean = false) {
             viewModel.setDynamicWallpaperTransform(target, transform)
             navigator.pop()
         },
-        onPick = { picker.launch(arrayOf("video/mp4", "image/webp")) },
+        onPick = { picker.launch(arrayOf("video/mp4", "video/webm", "image/webp")) },
         onApply = {
             val staged = stagedPath
-            if (staged != null && !busy) {
+            if (staged != null && canApply()) {
                 busy = true
                 viewModel.setDynamicWallpaperTransform(target, transform)
                 viewModel.commitDynamicWallpaper(context, staged, target) { applied ->
@@ -269,11 +272,14 @@ fun DynamicWallpaperScreen(card: Boolean = false) {
         },
         onSetMuted = viewModel::setDynamicWallpaperMuted,
         onRetryRenderer = {
+            rendererReady = false
             rendererFailed = false
             rendererError = ""
         },
+        onRendererReady = { if (!rendererFailed) rendererReady = true },
         onRendererError = { reason ->
-            android.util.Log.w("DynamicWallpaper", "card preview failed: $reason")
+            rendererReady = false
+            android.util.Log.w("DynamicWallpaper", "preview failed: $reason")
             rendererError = reason
             rendererFailed = true
         },
@@ -299,6 +305,7 @@ fun DynamicWallpaperScreen(card: Boolean = false) {
         hasStaged = stagedActive,
         hasSaved = savedPath != null,
         busy = busy,
+        canApply = canApply(),
         rendererFailed = rendererFailed,
         rendererError = rendererError,
         showRemoveConfirm = showRemoveConfirm,
@@ -328,11 +335,8 @@ fun DynamicWallpaperScreen(card: Boolean = false) {
                     modifier = Modifier
                         .fillMaxSize()
                         .zIndex(0f),
-                    onError = { reason ->
-                        android.util.Log.w("DynamicWallpaper", "preview failed: $reason")
-                        rendererError = reason
-                        rendererFailed = true
-                    },
+                    onFirstFrame = actions.onRendererReady,
+                    onError = actions.onRendererError,
                 )
             }
         }

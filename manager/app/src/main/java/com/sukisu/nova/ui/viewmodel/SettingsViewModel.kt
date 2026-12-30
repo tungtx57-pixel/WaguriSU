@@ -52,6 +52,8 @@ import com.sukisu.nova.ui.util.ThemePackageStorage
 import com.sukisu.nova.ui.util.ThemePackageVariantExport
 import com.sukisu.nova.ui.util.ThemeTrialManager
 import com.sukisu.nova.ui.util.ThemeVariantData
+import com.sukisu.nova.ui.util.WaguriIconPalette
+import com.sukisu.nova.ui.util.WaguriIconStore
 import com.sukisu.nova.ui.util.customTextsInGroups
 import com.sukisu.nova.ui.util.findActivity
 import kotlinx.coroutines.CancellationException
@@ -777,7 +779,7 @@ homePillScale = HomeStatusStyle.coercePillScale(repo.homePillScale),
     }
 
     fun setDynamicWallpaperFps(fps: Int) {
-        val coerced = if (fps in intArrayOf(0, 24, 30, 60)) fps else 0
+        val coerced = if (fps in intArrayOf(0, 24, 30, 60, 120)) fps else 0
         repo.dynamicWallpaperFps = coerced
         _uiState.update { it.copy(dynamicWallpaperFps = coerced) }
     }
@@ -1030,13 +1032,18 @@ homePillScale = HomeStatusStyle.coercePillScale(repo.homePillScale),
         }
     }
 
-    fun exportTheme(context: Context, uri: Uri, options: ThemePackageOptions) {
+    fun exportTheme(
+        context: Context,
+        uri: Uri,
+        options: ThemePackageOptions,
+        waguriPalette: WaguriIconPalette? = null,
+    ) {
         viewModelScope.launch {
             val payload = currentThemePayload(options)
             ThemePackageStorage.export(
                 context = context,
                 uri = uri,
-                data = payload.data,
+                data = payload.data.copy(waguriPalette = waguriPalette),
                 backgroundFile = payload.backgroundFile,
                 cardBackgroundFile = payload.cardBackgroundFile,
                 cardStickerFiles = payload.stickerFiles,
@@ -1082,6 +1089,12 @@ homePillScale = HomeStatusStyle.coercePillScale(repo.homePillScale),
     suspend fun createCurrentThemePackage(
         context: Context,
         options: ThemePackageOptions? = null,
+    ): Result<File> = writeCurrentTheme(context, options, snapshot = false)
+
+    private suspend fun writeCurrentTheme(
+        context: Context,
+        options: ThemePackageOptions?,
+        snapshot: Boolean,
     ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
             // Uploads reuse the options picked in the export sheet; internal snapshots (trial
@@ -1089,10 +1102,13 @@ homePillScale = HomeStatusStyle.coercePillScale(repo.homePillScale),
             // leave parts of the current appearance out of the backup.
             val resolved = options ?: pendingThemeUploadOptions ?: ThemePackageOptions()
             val payload = currentThemePayload(resolved, preferDraft = false)
-            val file = File(context.cacheDir, "theme_upload_preset.sukisu")
+            // Private rollback/trial snapshots must restore the palette. Store uploads stay SukiSU.
+            val palette = if (snapshot) WaguriIconStore.read(context) else null
+            val name = if (palette == null) "theme_upload_preset.sukisu" else "theme_snapshot.waguri"
+            val file = File(context.cacheDir, name)
             val report = ThemePackageStorage.exportToFile(
                 file = file,
-                data = payload.data,
+                data = payload.data.copy(waguriPalette = palette),
                 backgroundFile = payload.backgroundFile,
                 cardBackgroundFile = payload.cardBackgroundFile,
                 cardStickerFiles = payload.stickerFiles,
@@ -1533,7 +1549,7 @@ homePillScale = if (options.homeCardDisplay) source.homePillScale else null,
             try {
                 rollbackPackage = runCatching {
                     withContext(Dispatchers.IO) {
-                        createCurrentThemePackage(context, ThemePackageOptions()).getOrThrow()
+                        writeCurrentTheme(context, ThemePackageOptions(), snapshot = true).getOrThrow()
                     }
                 }.getOrNull()
                 // Applying copies every extracted image and rewrites the appearance settings.
@@ -1599,7 +1615,7 @@ homePillScale = if (options.homeCardDisplay) source.homePillScale else null,
         withContext(NonCancellable + Dispatchers.IO) {
             runCatching {
                 if (ThemeTrialManager.activeBackup(context) == null) {
-                    val backup = createCurrentThemePackage(context, ThemePackageOptions()).getOrThrow()
+                    val backup = writeCurrentTheme(context, ThemePackageOptions(), snapshot = true).getOrThrow()
                     val target = ThemeTrialManager.backupFile(context)
                     target.parentFile?.mkdirs()
                     backup.copyTo(target, overwrite = true)
@@ -2376,6 +2392,9 @@ homePillScale = HomeStatusStyle.coercePillScale(repo.homePillScale),
                 pageScale = pageScale,
                 moduleDescriptionMaxLines = moduleMaxLines,
             )
+        }
+        if (options.colors) {
+            WaguriIconStore.save(context, imported.data.waguriPalette)
         }
     }
 

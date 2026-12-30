@@ -13,6 +13,7 @@ import com.sukisu.nova.ui.util.HomeLayout
 import com.sukisu.nova.ui.util.HomeStatusAlignment
 import com.sukisu.nova.ui.util.ResolvedAppearance
 import com.sukisu.nova.ui.util.BottomBarIconSlot
+import com.sukisu.nova.ui.util.WaguriIconPalette
 
 /**
  * Everything the appearance page renders, resolved once in
@@ -154,7 +155,8 @@ data class ColorPaletteScreenActions(
     val onSetCardBackgroundAlphaPercent: (Int) -> Unit = {},
     val onSetCustomBackgroundBlurPercent: (Int) -> Unit = {},
     val onSetCustomBackgroundScrimPercent: (Int) -> Unit = {},
-    val onExportTheme: (android.content.Context, android.net.Uri, ThemePackageOptions) -> Unit = { _, _, _ -> },
+    val onExportTheme: (android.content.Context, android.net.Uri, ThemePackageOptions, WaguriIconPalette?) -> Unit =
+        { _, _, _, _ -> },
     val onImportTheme: (android.content.Context, android.net.Uri) -> Unit = { _, _ -> },
     val onExportImages: (android.content.Context, android.net.Uri) -> Unit = { _, _ -> },
     val onExportCustomBackground: (android.content.Context, android.net.Uri) -> Unit = { _, _ -> },

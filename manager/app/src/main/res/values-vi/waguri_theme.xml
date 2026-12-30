@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="waguri_theme_local_export">Xuất cục bộ: .waguri kèm màu biểu tượng Kaorios (tắt: .sukisu)</string>
+    <string name="waguri_theme_import_message">Chủ đề Waguri · Chọn Màu sắc để áp dụng bảng màu biểu tượng trang chủ Kaorios. Các mục khác là tùy chọn.</string>
+</resources>

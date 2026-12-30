@@ -133,20 +133,20 @@ private fun Intent.getThemeStreamUris(): List<Uri>? = if (Build.VERSION.SDK_INT 
 private fun isThemePackageUri(context: Context, intent: Intent, uri: Uri): Boolean {
     val fileName = uri.getFileName(context) ?: uri.lastPathSegment.orEmpty()
     val cleanName = fileName.substringBefore('?')
-    if (cleanName.endsWith(".sukisu", ignoreCase = true)) return true
+    if (ThemePackageStorage.isThemeFileName(cleanName)) return true
 
     val declaredType = intent.type
         ?.substringBefore(';')
         ?.trim()
         ?.lowercase()
-    if (declaredType == ThemePackageStorage.THEME_MIME_TYPE) return true
+    if (ThemePackageStorage.isThemeMimeType(declaredType)) return true
 
     val resolvedType = runCatching { context.contentResolver.getType(uri) }
         .getOrNull()
         ?.substringBefore(';')
         ?.trim()
         ?.lowercase()
-    return resolvedType == ThemePackageStorage.THEME_MIME_TYPE
+    return ThemePackageStorage.isThemeMimeType(resolvedType)
 }
 
 /**

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_wallpaper_format_webm">WebM</string>
+    <string name="video_wallpaper_settings_summary">MP4, WebM or animated WebP, up to 308 MB</string>
+    <string name="video_wallpaper_card_summary">Use MP4, WebM or animated WebP behind the home status card.</string>
+    <string name="video_wallpaper_empty_summary">Choose an MP4 or WebM video, or an animated WebP, to play behind the app.</string>
+    <string name="video_wallpaper_pick">Choose MP4 / WebM / WebP</string>
+    <string name="video_wallpaper_unsupported">Choose a playable MP4, WebM or WebP file.</string>
+</resources>

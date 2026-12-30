@@ -6,6 +6,9 @@ import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.MediaCodecList
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.net.Uri
 import android.os.Process
 import android.provider.OpenableColumns
@@ -59,7 +62,7 @@ object ImageStorage {
     private const val ADAPTIVE_DRAFT_DYNAMIC_HOME_CARD_PREFIX = "adaptive_draft_dynamic_home_card"
     private const val DYNAMIC_WALLPAPER_STAGE_DIR_NAME = "dynamic_wallpaper_preview"
     private const val DYNAMIC_WALLPAPER_COPY_BUFFER = 256 * 1024
-    private const val DYNAMIC_WALLPAPER_SNIFF_BYTES = 64
+    private const val DYNAMIC_WALLPAPER_SNIFF_BYTES = 4096
 
     /**
      * One dynamic wallpaper may not exceed 308 MiB. The file is streamed in and out of app
@@ -68,6 +71,7 @@ object ImageStorage {
     const val DYNAMIC_WALLPAPER_MAX_BYTES = 308L * 1024L * 1024L
 
     private val systemWallpaperMutex = Mutex()
+    private val dynamicPromotionMutex = Mutex()
 
 
     data class SystemWallpaperResult(
@@ -76,15 +80,19 @@ object ImageStorage {
         val changed: Boolean,
     )
 
-    /** The two media formats accepted by the WebGL dynamic wallpaper renderer. */
+    /** The media formats accepted by the WebGL dynamic wallpaper renderer. */
     enum class DynamicWallpaperKind(val extension: String, val mimeType: String) {
         MP4("mp4", "video/mp4"),
+        WEBM("webm", "video/webm"),
         WEBP("webp", "image/webp");
+
+        val isVideo: Boolean get() = this == MP4 || this == WEBM
 
         companion object {
             fun fromFileName(name: String?): DynamicWallpaperKind? =
                 when (name?.substringAfterLast('.', "")?.lowercase()) {
                     MP4.extension -> MP4
+                    WEBM.extension -> WEBM
                     WEBP.extension -> WEBP
                     else -> null
                 }
@@ -147,13 +155,26 @@ object ImageStorage {
         newestDynamicFile(context, DYNAMIC_CARD_PREFIX)
 
     private fun newestDynamicFile(context: Context, prefix: String): File? =
-        backgroundsDir(context)
-            .listFiles { file ->
-                file.isFile &&
-                    file.name.startsWith("$prefix.") &&
-                    DynamicWallpaperKind.fromFileName(file.name) != null
+        selectedDynamicMedia(backgroundsDir(context), prefix)
+
+    // A previous format may survive cleanup with an equal or later modification time.
+    // The selector contains only a known extension, never a caller-controlled file path.
+    internal fun selectedDynamicMedia(dir: File, prefix: String): File? {
+        val selector = File(dir, "$prefix.active")
+        if (selector.isFile && selector.length() in 1L..16L) {
+            val extension = runCatching { selector.readText() }.getOrNull()
+            val kind = DynamicWallpaperKind.entries.firstOrNull { it.extension == extension }
+            if (kind != null) {
+                val selected = File(dir, "$prefix.${kind.extension}")
+                if (selected.isFile) return selected
             }
-            ?.maxByOrNull { it.lastModified() }
+        }
+        // Backward compatibility for pre-selector installations and incomplete restores.
+        return dir.listFiles { file ->
+            file.isFile && file.name.startsWith("$prefix.") &&
+                DynamicWallpaperKind.fromFileName(file.name) != null
+        }?.maxByOrNull { it.lastModified() }
+    }
 
     fun dynamicWallpaperKind(path: String): DynamicWallpaperKind? =
         DynamicWallpaperKind.fromFileName(File(path).name)
@@ -175,7 +196,7 @@ object ImageStorage {
     }
 
     /**
-     * Copies a picked MP4/WebP into the preview cache after validating its size and container.
+     * Copies a picked MP4/WebM/WebP into the preview cache after validating its size and container.
      * The file is only promoted into app storage by [commitStagedDynamicWallpaper], so backing
      * out of the preview leaves the current wallpaper untouched.
      */
@@ -238,58 +259,9 @@ object ImageStorage {
         targetPrefix: String = DYNAMIC_WALLPAPER_PREFIX,
     ): DynamicWallpaperResult = withContext(Dispatchers.IO) {
         val staged = File(stagedPath)
-        val kind = DynamicWallpaperKind.fromFileName(staged.name)
+        val expected = DynamicWallpaperKind.fromFileName(staged.name)
             ?: return@withContext DynamicWallpaperResult.UnsupportedFormat
-        if (!staged.isFile || staged.length() == 0L) {
-            return@withContext DynamicWallpaperResult.Failed
-        }
-        if (staged.length() > DYNAMIC_WALLPAPER_MAX_BYTES) {
-            return@withContext DynamicWallpaperResult.TooLarge
-        }
-        val dir = backgroundsDir(context)
-        val target = File(dir, "$targetPrefix.${kind.extension}")
-        val temp = File(dir, "${target.name}.tmp")
-        val copied = runCatchingCancellable {
-            staged.inputStream().use { input ->
-                temp.outputStream().use { output ->
-                    input.copyTo(output, DYNAMIC_WALLPAPER_COPY_BUFFER)
-                }
-            }
-            temp.length() in 1..DYNAMIC_WALLPAPER_MAX_BYTES
-        }.getOrDefault(false)
-        if (!copied) {
-            temp.delete()
-            return@withContext DynamicWallpaperResult.Failed
-        }
-        // Drop the previous format now. The same-name target is replaced atomically by the
-        // rename below, so a renderer reading the old file never observes a missing path.
-        dir.listFiles { file ->
-            file.name.startsWith("$targetPrefix.") &&
-                file != temp &&
-                file != target
-        }?.forEach { it.delete() }
-        if (!temp.renameTo(target)) {
-            val moved = runCatchingCancellable {
-                if (target.exists()) target.delete()
-                temp.inputStream().use { input ->
-                    target.outputStream().use { output ->
-                        input.copyTo(output, DYNAMIC_WALLPAPER_COPY_BUFFER)
-                    }
-                }
-                target.length() > 0L
-            }.getOrDefault(false)
-            temp.delete()
-            if (!moved) {
-                target.delete()
-                return@withContext DynamicWallpaperResult.Failed
-            }
-        }
-        DynamicWallpaperResult.Ready(
-            path = target.absolutePath,
-            kind = kind,
-            sizeBytes = target.length(),
-            displayName = target.name,
-        )
+        promoteDynamicMedia(context, staged, targetPrefix, expected)
     }
 
     suspend fun commitStagedDynamicHomeCard(
@@ -323,7 +295,7 @@ object ImageStorage {
                     if (read < 0) break
                     length += read
                 }
-                if (length <= 0) null else sniffDynamicWallpaperKind(header, length)
+                validatedDynamicKind(file, header, length)
             }
         }.getOrNull()
     }
@@ -337,51 +309,82 @@ object ImageStorage {
         source: File,
         targetPrefix: String = DYNAMIC_WALLPAPER_PREFIX,
     ): DynamicWallpaperResult = withContext(Dispatchers.IO) {
-        val kind = dynamicWallpaperKindOf(source)
-            ?: return@withContext DynamicWallpaperResult.UnsupportedFormat
-        if (source.length() > DYNAMIC_WALLPAPER_MAX_BYTES) {
-            return@withContext DynamicWallpaperResult.TooLarge
-        }
+        promoteDynamicMedia(context, source, targetPrefix)
+    }
+
+    // Both preview commits and extensionless imports validate the actual bytes to be saved.
+    // A sibling temp file makes rename atomic on Android, including same-format replacement.
+    private suspend fun promoteDynamicMedia(
+        context: Context,
+        source: File,
+        targetPrefix: String,
+        expected: DynamicWallpaperKind? = null,
+    ): DynamicWallpaperResult = dynamicPromotionMutex.withLock {
+        if (!source.isFile) return@withLock DynamicWallpaperResult.Failed
+        val size = source.length()
+        if (size > DYNAMIC_WALLPAPER_MAX_BYTES) return@withLock DynamicWallpaperResult.TooLarge
         val dir = backgroundsDir(context)
+        val temp = runCatching { File.createTempFile("pending_", ".tmp", dir) }.getOrNull()
+            ?: return@withLock DynamicWallpaperResult.Failed
+        try {
+            val outcome = runCatchingCancellable {
+                source.inputStream().use { copyDynamicWallpaper(it, temp) }
+            }.getOrDefault(CopyOutcome.Failed)
+            val kind = when (outcome) {
+                CopyOutcome.TooLarge -> return@withLock DynamicWallpaperResult.TooLarge
+                CopyOutcome.Unsupported -> return@withLock DynamicWallpaperResult.UnsupportedFormat
+                CopyOutcome.Failed -> return@withLock DynamicWallpaperResult.Failed
+                is CopyOutcome.Valid -> outcome.kind
+            }
+            if (expected != null && kind != expected) {
+                return@withLock DynamicWallpaperResult.UnsupportedFormat
+            }
+            if (temp.length() != size) return@withLock DynamicWallpaperResult.Failed
+            val target = publishDynamicMedia(temp, targetPrefix, kind)
+                ?: return@withLock DynamicWallpaperResult.Failed
+            DynamicWallpaperResult.Ready(target.absolutePath, kind, size, target.name)
+        } finally {
+            temp.delete()
+        }
+    }
+
+    /** Publish an already validated sibling temp file. Keep the old format until rename succeeds. */
+    internal fun publishDynamicMedia(
+        pending: File,
+        targetPrefix: String,
+        kind: DynamicWallpaperKind,
+    ): File? {
+        val dir = pending.parentFile ?: return null
         val target = File(dir, "$targetPrefix.${kind.extension}")
-        val temp = File(dir, "${target.name}.tmp")
-        val copied = runCatchingCancellable {
-            source.inputStream().use { input ->
-                temp.outputStream().use { output ->
-                    input.copyTo(output, DYNAMIC_WALLPAPER_COPY_BUFFER)
-                }
+        val selector = File(dir, "$targetPrefix.active")
+        val replacingCurrent = selectedDynamicMedia(dir, targetPrefix) == target
+        val hadSelector = selector.exists()
+        val next = runCatching { File.createTempFile("selection_", ".tmp", dir) }.getOrNull()
+            ?: return null
+        try {
+            next.writeText(kind.extension)
+            // For a same-format overwrite, select the already active path first: a selector
+            // failure must never cost us the previous bytes. For a switch, publish the
+            // new path before pointing at it, leaving the previous media in place.
+            if (replacingCurrent && !next.renameTo(selector)) return null
+            if (!pending.renameTo(target)) {
+                if (replacingCurrent && !hadSelector) selector.delete()
+                return null
             }
-            temp.length() in 1..DYNAMIC_WALLPAPER_MAX_BYTES
-        }.getOrDefault(false)
-        if (!copied) {
-            temp.delete()
-            return@withContext DynamicWallpaperResult.Failed
-        }
-        dir.listFiles { file ->
-            file.name.startsWith("$targetPrefix.") && file != temp && file != target
-        }?.forEach { it.delete() }
-        if (!temp.renameTo(target)) {
-            val moved = runCatchingCancellable {
-                if (target.exists()) target.delete()
-                temp.inputStream().use { input ->
-                    target.outputStream().use { output ->
-                        input.copyTo(output, DYNAMIC_WALLPAPER_COPY_BUFFER)
-                    }
-                }
-                target.length() > 0L
-            }.getOrDefault(false)
-            temp.delete()
-            if (!moved) {
-                target.delete()
-                return@withContext DynamicWallpaperResult.Failed
+            if (!replacingCurrent && !next.renameTo(selector)) {
+                target.delete() // Only the unselected new path, never the current file.
+                return null
             }
+        } catch (_: java.io.IOException) {
+            return null
+        } finally {
+            next.delete()
         }
-        DynamicWallpaperResult.Ready(
-            path = target.absolutePath,
-            kind = kind,
-            sizeBytes = target.length(),
-            displayName = target.name,
-        )
+        // The selector, not successful removal of all older formats, decides reload.
+        for (other in DynamicWallpaperKind.entries) {
+            if (other != kind) File(dir, "$targetPrefix.${other.extension}").delete()
+        }
+        return target
     }
 
     suspend fun adoptDynamicHomeCard(context: Context, source: File): DynamicWallpaperResult =
@@ -490,31 +493,80 @@ object ImageStorage {
             return CopyOutcome.Failed
         }
         if (total <= 0L) return CopyOutcome.Failed
-        val kind = sniffDynamicWallpaperKind(header, headerLength)
+        val kind = validatedDynamicKind(output, header, headerLength)
             ?: return CopyOutcome.Unsupported
         return CopyOutcome.Valid(kind)
     }
 
-    /**
-     * The picker MIME type is advisory only, so the container is identified from its magic
-     * bytes: RIFF/WEBP and ISO-BMFF ftyp. This also keeps an HTML or APK renamed to .mp4 out
-     * of the WebView's same-origin asset space.
-     */
-    private fun sniffDynamicWallpaperKind(header: ByteArray, length: Int): DynamicWallpaperKind? {
-        fun matches(offset: Int, text: String): Boolean {
-            if (offset < 0 || offset + text.length > length) return false
-            for (index in text.indices) {
-                if (header[offset + index] != text[index].code.toByte()) return false
+    private fun validatedDynamicKind(file: File, header: ByteArray, length: Int): DynamicWallpaperKind? {
+        fun matches(offset: Int, text: String): Boolean =
+            offset + text.length <= length && text.indices.all {
+                header[offset + it] == text[it].code.toByte()
             }
-            return true
-        }
 
-        if (matches(0, "RIFF") && matches(8, "WEBP")) return DynamicWallpaperKind.WEBP
-        val lastOffset = (length - 4).coerceAtLeast(0)
-        for (offset in 0..lastOffset) {
-            if (matches(offset, "ftyp")) return DynamicWallpaperKind.MP4
+        // Never trust a picker MIME type, file name or a marker inside unrelated content.
+        return when {
+            matches(0, "RIFF") && matches(8, "WEBP") -> DynamicWallpaperKind.WEBP
+            matches(4, "ftyp") && length >= 12 -> DynamicWallpaperKind.MP4
+            hasWebmHeader(header, length) && hasSupportedWebmVideo(file) -> DynamicWallpaperKind.WEBM
+            else -> null
         }
-        return null
+    }
+
+    // Audio-only WebM is valid EBML too. Verify a supported video track even for imports
+    // with no preview. The picker additionally requires an actual frame from the WebView.
+    private fun hasSupportedWebmVideo(file: File): Boolean = runCatching {
+        val extractor = MediaExtractor()
+        try {
+            file.inputStream().use { extractor.setDataSource(it.fd) }
+            val codecs = MediaCodecList(MediaCodecList.REGULAR_CODECS)
+            (0 until extractor.trackCount).any { index ->
+                val format = extractor.getTrackFormat(index)
+                when (format.getString(MediaFormat.KEY_MIME)) {
+                    "video/x-vnd.on2.vp8", "video/x-vnd.on2.vp9", "video/av01" ->
+                        codecs.findDecoderForFormat(format) != null
+                    else -> false
+                }
+            }
+        } finally {
+            extractor.release()
+        }
+    }.getOrDefault(false)
+
+    // Matroska and WebM share the EBML signature. Walk only the bounded EBML header,
+    // looking for a single DocType element rather than a substring in padding or payload.
+    internal fun hasWebmHeader(bytes: ByteArray, length: Int): Boolean {
+        if (length !in 1..bytes.size) return false
+        var pos = 0
+        fun readVint(id: Boolean): Long? {
+            if (pos >= length) return null
+            val first = bytes[pos++].toInt() and 0xff
+            if (first == 0) return null
+            val width = Integer.numberOfLeadingZeros(first) - 23
+            if ((id && width > 4) || width - 1 > length - pos) return null
+            val mask = 0xff ushr width
+            var value = (if (id) first else first and mask).toLong()
+            repeat(width - 1) { value = (value shl 8) or (bytes[pos++].toLong() and 0xffL) }
+            return value
+        }
+        if (readVint(true) != 0x1a45dfa3L) return false
+        val size = readVint(false) ?: return false
+        if (size > length - pos) return false
+        val end = pos + size.toInt()
+        var webm = false
+        while (pos < end) {
+            val id = readVint(true) ?: return false
+            val count = readVint(false) ?: return false
+            if (count > end - pos) return false
+            if (id == 0x4282L) {
+                if (webm || count != 4L || String(bytes, pos, 4, Charsets.US_ASCII) != "webm") {
+                    return false
+                }
+                webm = true
+            }
+            pos += count.toInt()
+        }
+        return webm && readVint(true) == 0x18538067L && (readVint(false) ?: 0L) > 0 && pos < length
     }
 
     private fun dynamicWallpaperMetadata(context: Context, uri: Uri): Pair<String?, Long?> {
