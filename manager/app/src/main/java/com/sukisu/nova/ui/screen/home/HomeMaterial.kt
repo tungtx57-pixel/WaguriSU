@@ -630,8 +630,8 @@ private fun InactiveStatusCard(
                         OutlinedButton(onClick = actions.onDirtyFragClick) {
                             Text(stringResource(R.string.home_dirtyfrag), maxLines = 1)
                         }
-                        OutlinedButton(onClick = actions.onSharkClick) {
-                            Text(stringResource(R.string.home_shark), maxLines = 1)
+                        OutlinedButton(onClick = actions.onDirtyWrapClick) {
+                            Text(stringResource(R.string.home_dirtywrap), maxLines = 1)
                         }
                     }
                 }

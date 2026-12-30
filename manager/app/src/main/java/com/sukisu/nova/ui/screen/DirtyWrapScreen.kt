@@ -35,9 +35,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.sukisu.nova.R
-import com.sukisu.nova.data.shark.SharkRepository
-import com.sukisu.nova.data.shizuku.ShizukuStatus
 import com.sukisu.nova.RootlessRuntime
+import com.sukisu.nova.data.shizuku.ShizukuStatus
 import com.sukisu.nova.ui.component.rootless.AppBackButton
 import com.sukisu.nova.ui.component.rootless.SegmentedColumn
 import com.sukisu.nova.ui.component.rootless.SettingsBaseWidget
@@ -45,13 +44,14 @@ import com.sukisu.nova.ui.component.rootless.WarningCard
 import com.sukisu.nova.ui.navigation3.LocalNavigator
 
 /**
- * Shark one-click root (vendored Shark-en runners): kernel exploit + AgnesSU
- * ksud late-load, temporary until the next reboot. Requires Shizuku.
+ * DirtyWrap (CVE-2026-145930) one-click root: kTLS page-cache write + DWRoot
+ * chain + WaguriSU ksud late-load, temporary until the next reboot. Requires
+ * Shizuku.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SharkScreen() {
-    val repository = RootlessRuntime.sharkRepository
+fun DirtyWrapScreen() {
+    val repository = RootlessRuntime.dirtyWrapRepository
     val navigator = LocalNavigator.current
     val state by repository.state.collectAsState()
 
@@ -60,7 +60,7 @@ fun SharkScreen() {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.shark_page_title)) },
+                title = { Text(stringResource(R.string.dirtywrap_page_title)) },
                 navigationIcon = {
                     AppBackButton(onClick = { navigator.pop() })
                 },
@@ -79,15 +79,15 @@ fun SharkScreen() {
             WarningCard(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.errorContainer,
-                message = stringResource(R.string.shark_warning_body),
+                message = stringResource(R.string.dirtywrap_warning_body),
             )
 
-            SegmentedColumn(title = stringResource(R.string.shark_section_device)) {
+            SegmentedColumn(title = stringResource(R.string.dirtywrap_section_device)) {
                 item {
                     SettingsBaseWidget(
                         icon = Icons.Filled.Info,
                         iconSize = 18.dp,
-                        title = stringResource(R.string.shark_device_model),
+                        title = stringResource(R.string.dirtywrap_device_model),
                         description = state.deviceModel.ifBlank { "-" },
                     )
                 }
@@ -95,7 +95,7 @@ fun SharkScreen() {
                     SettingsBaseWidget(
                         icon = Icons.Filled.Info,
                         iconSize = 18.dp,
-                        title = stringResource(R.string.shark_device_kernel),
+                        title = stringResource(R.string.dirtywrap_device_kernel),
                         description = state.kernelRelease.ifBlank { "-" },
                     )
                 }
@@ -103,8 +103,8 @@ fun SharkScreen() {
                     SettingsBaseWidget(
                         icon = Icons.Filled.Info,
                         iconSize = 18.dp,
-                        title = stringResource(R.string.shark_device_chain),
-                        description = state.chain?.label ?: stringResource(R.string.shark_unsupported_short),
+                        title = stringResource(R.string.dirtywrap_device_chain),
+                        description = state.chain ?: stringResource(R.string.dirtywrap_unsupported_short),
                     )
                 }
             }
@@ -118,18 +118,18 @@ fun SharkScreen() {
                 )
             }
 
-            SegmentedColumn(title = stringResource(R.string.shark_section_shizuku)) {
+            SegmentedColumn(title = stringResource(R.string.dirtywrap_section_shizuku)) {
                 item {
                     val shizukuText = when (state.shizukuStatus) {
-                        ShizukuStatus.READY -> stringResource(R.string.shark_shizuku_ready)
+                        ShizukuStatus.READY -> stringResource(R.string.dirtywrap_shizuku_ready)
                         ShizukuStatus.PERMISSION_REQUIRED ->
-                            stringResource(R.string.shark_shizuku_permission_required)
-                        ShizukuStatus.NOT_RUNNING -> stringResource(R.string.shark_shizuku_not_running)
+                            stringResource(R.string.dirtywrap_shizuku_permission_required)
+                        ShizukuStatus.NOT_RUNNING -> stringResource(R.string.dirtywrap_shizuku_not_running)
                     }
                     SettingsBaseWidget(
                         icon = Icons.Rounded.Block,
                         iconSize = 18.dp,
-                        title = stringResource(R.string.shark_section_shizuku),
+                        title = stringResource(R.string.dirtywrap_section_shizuku),
                         description = shizukuText,
                         onClick = {
                             if (state.shizukuStatus == ShizukuStatus.PERMISSION_REQUIRED) {
@@ -151,7 +151,7 @@ fun SharkScreen() {
             ) {
                 Text(
                     stringResource(
-                        if (state.running) R.string.shark_running else R.string.shark_start,
+                        if (state.running) R.string.dirtywrap_running else R.string.dirtywrap_start,
                     ),
                 )
             }
@@ -166,14 +166,14 @@ fun SharkScreen() {
                         MaterialTheme.colorScheme.errorContainer
                     },
                     message = if (state.success) {
-                        stringResource(R.string.shark_success) + " " + stringResource(R.string.shark_reboot_hint)
+                        stringResource(R.string.dirtywrap_success) + " " + stringResource(R.string.dirtywrap_reboot_hint)
                     } else {
-                        stringResource(R.string.shark_failed, exitCode)
+                        stringResource(R.string.dirtywrap_failed, exitCode)
                     },
                 )
             }
 
-            SegmentedColumn(title = stringResource(R.string.shark_section_log)) {
+            SegmentedColumn(title = stringResource(R.string.dirtywrap_section_log)) {
                 item {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
@@ -188,7 +188,7 @@ fun SharkScreen() {
                         ) {
                             Text(
                                 text = if (state.logs.isEmpty()) {
-                                    stringResource(R.string.shark_log_empty)
+                                    stringResource(R.string.dirtywrap_log_empty)
                                 } else {
                                     state.logs.joinToString("\n")
                                 },
@@ -204,10 +204,10 @@ fun SharkScreen() {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         TextButton(onClick = { repository.refresh() }) {
-                            Text(stringResource(R.string.shark_refresh))
+                            Text(stringResource(R.string.dirtywrap_refresh))
                         }
                         TextButton(onClick = { repository.clearLog() }) {
-                            Text(stringResource(R.string.shark_clear_log))
+                            Text(stringResource(R.string.dirtywrap_clear_log))
                         }
                     }
                 }
