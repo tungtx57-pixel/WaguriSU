@@ -18,9 +18,10 @@ interface IGhostlockUserService {
         IGhostlockStatusCallback statusCallback
     ) = 1;
 
-    // Runs a Shark-en exploit runner (libk*.so from the manager's native lib
-    // dir) as the shell user and streams its combined output to callback.
-    void runShark(
+    // Runs a rootless exploit runner binary (e.g. libdirtywrap.so from the
+    // manager's native lib dir) as the shell user and streams its combined
+    // output to callback.
+    void runProcess(
         in String[] cmd,
         in String[] env,
         String dir,

@@ -16,16 +16,16 @@ import java.util.concurrent.atomic.AtomicBoolean
 class GhostlockUserService : IGhostlockUserService.Stub() {
 
     private val running = AtomicBoolean(false)
-    private val sharkRunning = AtomicBoolean(false)
+    private val processRunning = AtomicBoolean(false)
 
-    override fun runShark(
+    override fun runProcess(
         cmd: Array<String>,
         env: Array<String>,
         dir: String,
         callback: IGhostlockCallback,
     ) {
-        if (!sharkRunning.compareAndSet(false, true)) {
-            callback.onLog("<s> error: shark runner already running")
+        if (!processRunning.compareAndSet(false, true)) {
+            callback.onLog("<s> error: root runner already running")
             callback.onComplete(1)
             return
         }
@@ -49,10 +49,10 @@ class GhostlockUserService : IGhostlockUserService.Stub() {
                 runCatching { callback.onLog("<s> error: ${t.message}") }
                 runCatching { callback.onComplete(1) }
             } finally {
-                sharkRunning.set(false)
+                processRunning.set(false)
             }
         }.apply {
-            name = "shark-runner"
+            name = "root-runner"
             start()
         }
     }

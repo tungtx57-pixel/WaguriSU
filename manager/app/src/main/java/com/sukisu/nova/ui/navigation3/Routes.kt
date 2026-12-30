@@ -235,5 +235,5 @@ sealed interface Route : NavKey, Parcelable {
 
     @Parcelize
     @Serializable
-    data object Shark : Route
+    data object DirtyWrap : Route
 }

@@ -735,8 +735,8 @@ private fun InactiveStatusCard(
                             onClick = actions.onDirtyFragClick,
                         )
                         TextButton(
-                            text = stringResource(R.string.home_shark),
-                            onClick = actions.onSharkClick,
+                            text = stringResource(R.string.home_dirtywrap),
+                            onClick = actions.onDirtyWrapClick,
                         )
                     }
                 }

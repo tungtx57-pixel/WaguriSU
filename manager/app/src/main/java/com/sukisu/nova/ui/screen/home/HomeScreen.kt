@@ -146,7 +146,7 @@ fun HomePager(
         onOpenFileManager = { navigator.push(Route.FileManager) },
         onGhostlockClick = { navigator.push(Route.Ghostlock) },
         onDirtyFragClick = { navigator.push(Route.DirtyFrag) },
-        onSharkClick = { navigator.push(Route.Shark) },
+        onDirtyWrapClick = { navigator.push(Route.DirtyWrap) },
         onOpenThemeStore = {
             themeStoreConfirmDialog.showConfirm(
                 title = themeStoreTitle,

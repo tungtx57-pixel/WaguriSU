@@ -978,7 +978,7 @@ private fun KaoriosHeroCard(
                     listOf(
                         R.string.home_ghostlock to actions.onGhostlockClick,
                         R.string.home_dirtyfrag to actions.onDirtyFragClick,
-                        R.string.home_shark to actions.onSharkClick,
+                        R.string.home_dirtywrap to actions.onDirtyWrapClick,
                     ).forEach { (labelRes, onClick) ->
                         Box(
                             modifier = Modifier

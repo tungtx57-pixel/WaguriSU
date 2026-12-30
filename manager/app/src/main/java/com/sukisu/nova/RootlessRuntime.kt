@@ -6,7 +6,7 @@ import com.sukisu.nova.data.ghostlock.AndroidGhostlockRepository
 import com.sukisu.nova.data.ghostlock.AssetConfigLoader
 import com.sukisu.nova.data.ghostlock.BuiltinProfileCatalog
 import com.sukisu.nova.data.ghostlock.UserProfileStore
-import com.sukisu.nova.data.shark.SharkRepository
+import com.sukisu.nova.data.dirtywrap.DirtyWrapRepository
 import com.sukisu.nova.data.shizuku.ShizukuExploitRunner
 
 object RootlessRuntime {
@@ -16,7 +16,7 @@ object RootlessRuntime {
         private set
     lateinit var dirtyFragRepository: DirtyFragRepository
         private set
-    lateinit var sharkRepository: SharkRepository
+    lateinit var dirtyWrapRepository: DirtyWrapRepository
         private set
 
     @Volatile
@@ -40,7 +40,7 @@ object RootlessRuntime {
                 assetLoader = assetLoader,
             )
             dirtyFragRepository = DirtyFragRepository(app)
-            sharkRepository = SharkRepository(app, shizukuRunner)
+            dirtyWrapRepository = DirtyWrapRepository(app, shizukuRunner)
             initialized = true
         }
     }
