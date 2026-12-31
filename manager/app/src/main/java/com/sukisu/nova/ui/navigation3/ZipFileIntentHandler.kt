@@ -19,6 +19,7 @@ import com.sukisu.nova.ui.component.dialog.rememberConfirmDialog
 import com.sukisu.nova.ui.kernelFlash.rememberExternalKernelFlasher
 import com.sukisu.nova.ui.screen.flash.FlashIt
 import com.sukisu.nova.ui.screen.scriptrun.ScriptRunArg
+import com.sukisu.nova.ui.util.ThemePackageStorage
 import com.sukisu.nova.ui.util.getFileName
 import com.sukisu.nova.data.script.ScriptRepository
 import kotlinx.coroutines.Dispatchers
@@ -155,7 +156,7 @@ private fun Intent.getStreamUris(): List<Uri>? = if (Build.VERSION.SDK_INT >= Bu
 private fun isZipFile(context: Context, intent: Intent, uri: Uri): Boolean {
     val fileName = uri.getFileName(context) ?: uri.lastPathSegment.orEmpty()
     val cleanName = fileName.substringBefore('?')
-    if (cleanName.endsWith(".sukisu", ignoreCase = true)) return false
+    if (ThemePackageStorage.isThemeFileName(cleanName)) return false
 
     val declaredType = intent.type
         ?.substringBefore(';')
@@ -166,8 +167,8 @@ private fun isZipFile(context: Context, intent: Intent, uri: Uri): Boolean {
         ?.substringBefore(';')
         ?.trim()
         ?.lowercase()
-    if (declaredType == com.sukisu.nova.ui.util.ThemePackageStorage.THEME_MIME_TYPE ||
-        resolvedType == com.sukisu.nova.ui.util.ThemePackageStorage.THEME_MIME_TYPE
+    if (ThemePackageStorage.isThemeMimeType(declaredType) ||
+        ThemePackageStorage.isThemeMimeType(resolvedType)
     ) return false
     if (declaredType in ZIP_MIME_TYPES || declaredType == APK_MIME_TYPE ||
         resolvedType in ZIP_MIME_TYPES || resolvedType == APK_MIME_TYPE

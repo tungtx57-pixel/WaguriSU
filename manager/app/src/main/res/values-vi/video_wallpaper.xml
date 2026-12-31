@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_wallpaper_format_webm">WebM</string>
+    <string name="video_wallpaper_settings_summary">MP4, WebM hoặc WebP động, tối đa 308 MB</string>
+    <string name="video_wallpaper_card_summary">Dùng MP4, WebM hoặc WebP động làm nền thẻ trạng thái trên trang chủ.</string>
+    <string name="video_wallpaper_empty_summary">Chọn video MP4, WebM hoặc ảnh WebP động làm nền ứng dụng.</string>
+    <string name="video_wallpaper_pick">Chọn MP4 / WebM / WebP</string>
+    <string name="video_wallpaper_unsupported">Hãy chọn tệp MP4, WebM hoặc WebP có thể phát trên thiết bị này.</string>
+</resources>

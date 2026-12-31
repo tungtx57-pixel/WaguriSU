@@ -83,6 +83,7 @@ fun DynamicWallpaperScreenMiuix(
     }
     val formatLabel = when (state.kind) {
         ImageStorage.DynamicWallpaperKind.MP4 -> stringResource(R.string.dynamic_wallpaper_format_mp4)
+        ImageStorage.DynamicWallpaperKind.WEBM -> stringResource(R.string.video_wallpaper_format_webm)
         ImageStorage.DynamicWallpaperKind.WEBP -> stringResource(R.string.dynamic_wallpaper_format_webp)
         null -> ""
     }
@@ -269,9 +270,9 @@ fun DynamicWallpaperScreenMiuix(
                                 text = detail.ifEmpty {
                                     stringResource(
                                         if (state.isCard) {
-                                            R.string.dynamic_home_card_summary
+                                            R.string.video_wallpaper_card_summary
                                         } else {
-                                            R.string.dynamic_wallpaper_empty_summary
+                                            R.string.video_wallpaper_empty_summary
                                         }
                                     )
                                 },
@@ -285,7 +286,7 @@ fun DynamicWallpaperScreenMiuix(
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
 
-                    if (state.kind == ImageStorage.DynamicWallpaperKind.MP4 && !state.isCard) {
+                    if (state.kind?.isVideo == true && !state.isCard) {
                         HorizontalDivider()
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
@@ -368,7 +369,7 @@ fun DynamicWallpaperScreenMiuix(
                             onClick = { actions.onSetFps(0) },
                             modifier = Modifier.weight(1f),
                         )
-                        listOf(24, 30, 60).forEach { value ->
+                        listOf(24, 30, 60, 120).forEach { value ->
                             ScalingChip(
                                 label = value.toString(),
                                 selected = state.fps == value,
@@ -379,7 +380,7 @@ fun DynamicWallpaperScreenMiuix(
                         }
                     }
 
-                    if (state.kind == ImageStorage.DynamicWallpaperKind.MP4) {
+                    if (state.kind?.isVideo == true) {
                         Text(
                             text = stringResource(R.string.dynamic_wallpaper_playback_speed),
                             style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.footnote2,
@@ -413,7 +414,7 @@ fun DynamicWallpaperScreenMiuix(
                             )
                             Button(
                                 onClick = actions.onApply,
-                                enabled = !state.busy,
+                                enabled = state.canApply,
                                 modifier = Modifier.weight(1f),
                             ) {
                                 Icon(
@@ -446,7 +447,7 @@ fun DynamicWallpaperScreenMiuix(
                                         state.isCard && state.hasSaved ->
                                             R.string.dynamic_home_card_replace
                                         state.hasSaved -> R.string.dynamic_wallpaper_replace
-                                        else -> R.string.dynamic_wallpaper_pick
+                                        else -> R.string.video_wallpaper_pick
                                     }
                                 ),
                                 fontSize = 15.sp,
@@ -572,7 +573,7 @@ private fun EmptyPreview(
                 if (rendererFailed) {
                     R.string.dynamic_wallpaper_preview_failed_summary
                 } else {
-                    R.string.dynamic_wallpaper_empty_summary
+                    R.string.video_wallpaper_empty_summary
                 }
             ),
             color = secondaryColor,
@@ -646,7 +647,7 @@ private fun CardStageEmptyMiuix(
             )
         } else if (!compact) {
             Text(
-                text = stringResource(R.string.dynamic_home_card_summary),
+                text = stringResource(R.string.video_wallpaper_card_summary),
                 color = colorScheme.onSurfaceVariantSummary,
                 fontSize = 11.sp,
                 textAlign = TextAlign.Center,

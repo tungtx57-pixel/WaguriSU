@@ -166,6 +166,8 @@ data class ThemePackageData(
     val adaptive: Boolean? = null,
     val light: ThemeVariantData? = null,
     val dark: ThemeVariantData? = null,
+    // Only the separate Waguri manifest can supply this field; never emit it into theme.json.
+    @kotlinx.serialization.Transient val waguriPalette: WaguriIconPalette? = null,
 )
 
 
@@ -259,6 +261,12 @@ object ThemePackageStorage {
     const val CURRENT_VERSION = DYNAMIC_VERSION
     const val MIN_SUPPORTED_VERSION = 1
     const val THEME_MIME_TYPE = "application/x-sukisu-theme"
+    const val WAGURI_MIME_TYPE = "application/x-waguri-theme"
+
+    fun isThemeMimeType(type: String?): Boolean = type == THEME_MIME_TYPE || type == WAGURI_MIME_TYPE
+
+    fun isThemeFileName(name: String): Boolean =
+        name.endsWith(".sukisu", ignoreCase = true) || name.endsWith(".waguri", ignoreCase = true)
 
     
     const val ADAPTIVE_TAG = "adaptive"
@@ -299,9 +307,9 @@ object ThemePackageStorage {
         explicitNulls = false
     }
 
-    fun packageFileName(): String {
+    fun packageFileName(waguri: Boolean = false): String {
         val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmm"))
-        return "SukiSU-theme-$stamp.sukisu"
+        return if (waguri) "Waguri-theme-$stamp.waguri" else "SukiSU-theme-$stamp.sukisu"
     }
 
     suspend fun export(
@@ -465,13 +473,12 @@ object ThemePackageStorage {
             }
         }
 
-        fun encodePackage(): ByteArray = json.encodeToString(
-            ThemePackageData.serializer(),
+        fun encodePackage(): ByteArray = encodeManifest(
             packageData.copy(
                 version = effectiveVersion(dynamicWallpaper != null || dynamicHomeCard != null),
                 dynamic = dynamicPackage(),
             ),
-        ).toByteArray(Charsets.UTF_8)
+        )
 
         val staticBytes = if (adaptive != null) {
             listOf(adaptive.light, adaptive.dark).sumOf { variant ->
@@ -532,7 +539,7 @@ object ThemePackageStorage {
             // gain is small, but deflating is lossless: the unpacked bytes, and therefore the
             // wallpaper quality, stay exactly the same.
             zip.setLevel(Deflater.BEST_COMPRESSION)
-            zip.putNextEntry(ZipEntry(THEME_ENTRY))
+            zip.putNextEntry(ZipEntry(manifestName(packageData)))
             zip.write(themeJson)
             zip.closeEntry()
             if (adaptive != null) {
@@ -692,21 +699,38 @@ object ThemePackageStorage {
         }
     }
 
-    private fun readThemeJson(zip: ZipInputStream): ThemePackageData {
-        var themeText: String? = null
-        var entry: ZipEntry? = zip.nextEntry
-        while (entry != null) {
-            if (entry.name == THEME_ENTRY) {
-                themeText = readLimited(zip).toString(Charsets.UTF_8)
-                break
-            }
-            zip.closeEntry()
-            entry = zip.nextEntry
+    internal fun manifestName(data: ThemePackageData): String =
+        if (data.waguriPalette == null) THEME_ENTRY else WaguriManifest.ENTRY
+
+    internal fun encodeManifest(data: ThemePackageData): ByteArray {
+        val text = if (data.waguriPalette != null) {
+            WaguriManifest.encode(data)
+        } else {
+            json.encodeToString(ThemePackageData.serializer(), data)
         }
-        val text = themeText ?: error("theme.json is missing")
-        val data = json.decodeFromString(ThemePackageData.serializer(), text)
+        return text.toByteArray(Charsets.UTF_8)
+    }
+
+    internal fun decodeManifest(name: String, text: String): ThemePackageData {
+        val data = when (name) {
+            THEME_ENTRY -> json.decodeFromString(ThemePackageData.serializer(), text)
+            WaguriManifest.ENTRY -> WaguriManifest.decode(text)
+            else -> error("Unknown theme manifest")
+        }
         validateVersionedData(data)
         return data
+    }
+
+    private fun isManifest(name: String) = name == THEME_ENTRY || name == WaguriManifest.ENTRY
+
+    private fun readThemeJson(zip: ZipInputStream): ThemePackageData {
+        while (true) {
+            val entry = zip.nextEntry ?: error("Theme manifest is missing")
+            if (isManifest(entry.name)) {
+                return decodeManifest(entry.name, readLimited(zip).decodeToString(throwOnInvalidSequence = true))
+            }
+            zip.closeEntry()
+        }
     }
 
     /**
@@ -823,13 +847,15 @@ object ThemePackageStorage {
         }
 
         try {
-            var themeText: String? = null
+            var manifest: ThemePackageData? = null
             var entry: ZipEntry? = zip.nextEntry
             while (entry != null) {
                 val name = entry.name
                 when {
-                    name == THEME_ENTRY -> themeText =
-                        readLimited(zip).toString(Charsets.UTF_8)
+                    isManifest(name) -> {
+                        check(manifest == null) { "Duplicate theme manifest" }
+                        manifest = decodeManifest(name, readLimited(zip).decodeToString(throwOnInvalidSequence = true))
+                    }
 
                     name == BACKGROUND_ENTRY -> {
                         if (tempBackground != null) error("Duplicate background entry")
@@ -921,9 +947,7 @@ object ThemePackageStorage {
                 entry = zip.nextEntry
             }
 
-            val text = themeText ?: error("theme.json is missing")
-            val data = json.decodeFromString(ThemePackageData.serializer(), text)
-            validateVersionedData(data)
+            val data = manifest ?: error("Theme manifest is missing")
             data.bottomBarIcons?.forEach { slot ->
                 if (BottomBarIconSlot.fromKey(slot) != null &&
                     !bottomBarIconPaths.containsKey(slot)

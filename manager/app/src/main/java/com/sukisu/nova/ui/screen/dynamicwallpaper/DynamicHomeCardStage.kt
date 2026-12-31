@@ -108,6 +108,7 @@ internal fun DynamicHomeCardStage(
                         fps = state.fps,
                         speed = state.speed,
                         modifier = Modifier.fillMaxSize(),
+                        onFirstFrame = actions.onRendererReady,
                         onError = onRendererError,
                     )
                 }

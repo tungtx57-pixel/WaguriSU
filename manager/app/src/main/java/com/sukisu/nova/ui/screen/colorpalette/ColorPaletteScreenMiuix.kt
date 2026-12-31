@@ -5,6 +5,7 @@ import com.sukisu.nova.ai.api.R as AiR
 import com.sukisu.nova.ai.api.AiFeatureBridge
 import android.annotation.SuppressLint
 import android.net.Uri
+import com.sukisu.nova.ui.util.WaguriIconPalette
 import java.io.File
 import android.os.Build
 import com.sukisu.nova.ui.util.customText
@@ -330,10 +331,20 @@ fun ColorPaletteScreenMiuix(
     var pendingExportOptions by rememberSaveable(stateSaver = ThemePackageOptionsSaver) {
         mutableStateOf(ThemePackageOptions())
     }
+    var pendingWaguri by rememberSaveable { mutableStateOf<String?>(null) }
+    val waguriLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(ThemePackageStorage.WAGURI_MIME_TYPE),
+    ) { uri ->
+        val saved = pendingWaguri
+        pendingWaguri = null
+        if (uri != null && saved != null) {
+            actions.onExportTheme(context, uri, pendingExportOptions, WaguriIconPalette.decode(saved))
+        }
+    }
     val exportThemeLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("*/*")
     ) { uri: Uri? ->
-        uri?.let { actions.onExportTheme(context, it, pendingExportOptions) }
+        uri?.let { actions.onExportTheme(context, it, pendingExportOptions, null) }
     }
     val exportImagesLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("*/*")
@@ -493,12 +504,10 @@ fun ColorPaletteScreenMiuix(
                         val dynamicWallpaperSummary = if (
                             dynamicWallpaperKind != null && dynamicWallpaperSize > 0L
                         ) {
-                            val format = if (
-                                dynamicWallpaperKind == ImageStorage.DynamicWallpaperKind.MP4
-                            ) {
-                                "MP4"
-                            } else {
-                                "WebP"
+                            val format = when (dynamicWallpaperKind) {
+                                ImageStorage.DynamicWallpaperKind.MP4 -> "MP4"
+                                ImageStorage.DynamicWallpaperKind.WEBM -> stringResource(R.string.video_wallpaper_format_webm)
+                                ImageStorage.DynamicWallpaperKind.WEBP -> "WebP"
                             }
                             listOf(
                                 format,
@@ -508,7 +517,7 @@ fun ColorPaletteScreenMiuix(
                                 ),
                             ).joinToString(" · ")
                         } else {
-                            stringResource(id = R.string.dynamic_wallpaper_settings_summary)
+                            stringResource(id = R.string.video_wallpaper_settings_summary)
                         }
 
                     if (selectedCategory == ThemeSettingsCategory.COLORS) {
@@ -1117,9 +1126,11 @@ fun ColorPaletteScreenMiuix(
                                 val dynamicHomeCardSummary = if (
                                     dynamicHomeCardKind != null && dynamicHomeCardSize > 0L
                                 ) {
-                                    val format = if (
-                                        dynamicHomeCardKind == ImageStorage.DynamicWallpaperKind.MP4
-                                    ) "MP4" else "WebP"
+                                    val format = when (dynamicHomeCardKind) {
+                                        ImageStorage.DynamicWallpaperKind.MP4 -> "MP4"
+                                        ImageStorage.DynamicWallpaperKind.WEBM -> stringResource(R.string.video_wallpaper_format_webm)
+                                        ImageStorage.DynamicWallpaperKind.WEBP -> "WebP"
+                                    }
                                     listOf(
                                         format,
                                         android.text.format.Formatter.formatShortFileSize(
@@ -1128,7 +1139,7 @@ fun ColorPaletteScreenMiuix(
                                         ),
                                     ).joinToString(" · ")
                                 } else {
-                                    stringResource(R.string.dynamic_home_card_summary)
+                                    stringResource(R.string.video_wallpaper_card_summary)
                                 }
                                 HorizontalDivider()
                                 TabRowWithContour(
@@ -1994,6 +2005,7 @@ fun ColorPaletteScreenMiuix(
                                         importThemeLauncher.launch(
                                                 arrayOf(
                                                     ThemePackageStorage.THEME_MIME_TYPE,
+                                                    ThemePackageStorage.WAGURI_MIME_TYPE,
                                                     "application/octet-stream",
                                                     "application/zip",
                                                     "application/x-zip-compressed",
@@ -2181,10 +2193,15 @@ fun ColorPaletteScreenMiuix(
         hasAppIcon = true,
         availableCustomTextGroups = customTextGroupsIn(uiState.customTexts, uiState.customHomeTitle),
         onDismissRequest = { showExportDialog = false },
-        onConfirm = { options ->
+        onConfirm = { options, palette ->
             showExportDialog = false
             pendingExportOptions = options
-            exportThemeLauncher.launch(ThemePackageStorage.packageFileName())
+            if (palette != null) {
+                pendingWaguri = palette.encode()
+                waguriLauncher.launch(ThemePackageStorage.packageFileName(waguri = true))
+            } else {
+                exportThemeLauncher.launch(ThemePackageStorage.packageFileName())
+            }
         },
         adaptive = state.adaptiveThemeActive || state.adaptiveDraftComplete,
         hasCustomColors = state.customColorsPresent,

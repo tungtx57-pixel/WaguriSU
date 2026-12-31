@@ -66,6 +66,8 @@ fun ThemeOptionsDialog(
     hasDynamicWallpaper: Boolean = false,
     hasDynamicHomeCard: Boolean = false,
     onUpload: ((ThemePackageOptions) -> Unit)? = null,
+    exportWaguri: Boolean = false,
+    onWaguriChange: ((Boolean) -> Unit)? = null,
 ) {
     if (!show) return
 
@@ -105,6 +107,16 @@ fun ThemeOptionsDialog(
             CustomTextGroup.PAGE_FEATURE -> customTextPageFeature = checked
             CustomTextGroup.SETTINGS -> customTextSettings = checked
         }
+    }
+
+    fun selectWaguri(enabled: Boolean) {
+        if (enabled) colors = true
+        onWaguriChange?.invoke(enabled)
+    }
+
+    fun selectColors(enabled: Boolean) {
+        if (!enabled) onWaguriChange?.invoke(false)
+        colors = enabled
     }
 
     val options = ThemePackageOptions(
@@ -151,10 +163,17 @@ fun ThemeOptionsDialog(
                             }
                             item { OptionGroupLabel(stringResource(R.string.settings_section_colors)) }
                             item {
+                                if (onWaguriChange != null) {
+                                    MiuixOptionRow(
+                                        title = stringResource(R.string.waguri_theme_local_export),
+                                        checked = exportWaguri,
+                                        onCheckedChange = { selectWaguri(it) },
+                                    )
+                                }
                                 MiuixOptionRow(
                                     title = stringResource(R.string.theme_opt_colors),
                                     checked = colors,
-                                    onCheckedChange = { colors = it },
+                                    onCheckedChange = { selectColors(it) },
                                 )
                             }
                             if (hasCustomColors) {
@@ -372,10 +391,17 @@ fun ThemeOptionsDialog(
                             )
                         }
                         MaterialOptionGroupLabel(stringResource(R.string.settings_section_colors))
+                        if (onWaguriChange != null) {
+                            MaterialCheckboxRow(
+                                title = stringResource(R.string.waguri_theme_local_export),
+                                checked = exportWaguri,
+                                onCheckedChange = { selectWaguri(it) },
+                            )
+                        }
                         MaterialCheckboxRow(
                             title = stringResource(R.string.theme_opt_colors),
                             checked = colors,
-                            onCheckedChange = { colors = it },
+                            onCheckedChange = { selectColors(it) },
                         )
                         if (hasCustomColors) {
                             MaterialCheckboxRow(

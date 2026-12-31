@@ -50,12 +50,14 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -109,6 +111,8 @@ import com.sukisu.nova.ui.theme.LocalEnableBlur
 import com.sukisu.nova.ui.util.BlurredBar
 import com.sukisu.nova.ui.util.CustomTextKey
 import com.sukisu.nova.ui.util.TelegramAvatarFetcher
+import com.sukisu.nova.ui.util.WaguriIconPalette
+import com.sukisu.nova.ui.util.WaguriIconStore
 import com.sukisu.nova.ui.util.customText
 import com.sukisu.nova.ui.util.rememberBlurBackdrop
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -133,6 +137,23 @@ import kotlin.math.roundToInt
 
 @Composable
 fun HomePagerKaoriosMiuix(
+    state: HomeUiState,
+    actions: HomeActions,
+    bottomInnerPadding: Dp,
+) {
+    CompositionLocalProvider(LocalHomeIcons provides WaguriIconStore.observe()) {
+        KaoriosHomeContent(state, actions, bottomInnerPadding)
+    }
+}
+
+private val LocalHomeIcons = staticCompositionLocalOf<WaguriIconPalette?> { null }
+
+@Composable
+private fun homeIconTint(fallback: Color, color: (WaguriIconPalette) -> Int): Color =
+    LocalHomeIcons.current?.let { Color(color(it)) } ?: fallback
+
+@Composable
+private fun KaoriosHomeContent(
     state: HomeUiState,
     actions: HomeActions,
     bottomInnerPadding: Dp,
@@ -243,14 +264,14 @@ fun HomePagerKaoriosMiuix(
                                 Icon(
                                     imageVector = Icons.Rounded.Storefront,
                                     contentDescription = customText(CustomTextKey.PAGE_THEME_STORE),
-                                    tint = colorScheme.onBackground,
+                                    tint = homeIconTint(colorScheme.onBackground) { it.actions },
                                 )
                             }
                             GlassIconButton(onClick = actions.onOpenFileManager) {
                                 Icon(
                                     imageVector = Icons.Rounded.FolderOpen,
                                     contentDescription = stringResource(R.string.fm_title),
-                                    tint = colorScheme.onBackground,
+                                    tint = homeIconTint(colorScheme.onBackground) { it.actions },
                                 )
                             }
                         }
@@ -260,7 +281,7 @@ fun HomePagerKaoriosMiuix(
                             Icon(
                                 imageVector = Icons.Rounded.Terminal,
                                 contentDescription = stringResource(R.string.terminal_title),
-                                tint = colorScheme.onBackground,
+                                tint = homeIconTint(colorScheme.onBackground) { it.actions },
                             )
                         }
                         RebootListPopupMiuix()
@@ -650,7 +671,7 @@ private fun KaoriosHyperBentoGrid(
                         Icon(
                             imageVector = Icons.Rounded.Memory,
                             contentDescription = null,
-                            tint = kaoriosAccentColor(),
+                            tint = homeIconTint(kaoriosAccentColor()) { it.links },
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
@@ -1003,7 +1024,7 @@ private fun KaoriosDeviceNameCard(
                     Icon(
                         imageVector = Icons.Rounded.Android,
                         contentDescription = null,
-                        tint = accent,
+                        tint = homeIconTint(accent) { it.device },
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
@@ -1017,7 +1038,7 @@ private fun KaoriosDeviceNameCard(
                 Icon(
                     imageVector = Icons.Rounded.Edit,
                     contentDescription = null,
-                    tint = colorScheme.onSurfaceVariantSummary,
+                    tint = homeIconTint(colorScheme.onSurfaceVariantSummary) { it.actions },
                     modifier = Modifier.size(14.dp),
                 )
             }
@@ -1080,7 +1101,7 @@ private fun KaoriosStorageCard(
                     Icon(
                         imageVector = Icons.Rounded.Storage,
                         contentDescription = null,
-                        tint = accent,
+                        tint = homeIconTint(accent) { it.storage },
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
@@ -1179,7 +1200,7 @@ private fun KaoriosBentoTile(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = accent,
+                    tint = homeIconTint(accent) { it.tiles },
                     modifier = Modifier.size(16.dp),
                 )
                 Text(
@@ -1311,7 +1332,7 @@ private fun KaoriosUpdateProgressCard(state: HomeUiState) {
                         else -> Icons.Default.Download
                     },
                     contentDescription = null,
-                    tint = if (failed) colorScheme.error else accent,
+                    tint = if (failed) colorScheme.error else homeIconTint(accent) { it.actions },
                 )
             }
             when {
@@ -1411,7 +1432,7 @@ private fun KaoriosSupportSection(onOpenUrl: (String) -> Unit) {
                         imageVector = Icons.Filled.VolunteerActivism,
                         contentDescription = stringResource(R.string.home_support_title),
                         modifier = Modifier.padding(end = 6.dp),
-                        tint = kaoriosAccentColor(),
+                        tint = homeIconTint(kaoriosAccentColor()) { it.links },
                     )
                 },
                 onClick = { onOpenUrl("https://opencollective.com/SukiSU-Ultra") },
@@ -1425,7 +1446,7 @@ private fun KaoriosSupportSection(onOpenUrl: (String) -> Unit) {
                         imageVector = Icons.AutoMirrored.Filled.MenuBook,
                         contentDescription = stringResource(R.string.home_learn_kernelsu),
                         modifier = Modifier.padding(end = 6.dp),
-                        tint = kaoriosAccentColor(),
+                        tint = homeIconTint(kaoriosAccentColor()) { it.links },
                     )
                 },
                 onClick = { onOpenUrl(learnMoreUrl) },

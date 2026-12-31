@@ -37,6 +37,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.findViewTreeLifecycleOwner
 import com.sukisu.nova.ui.util.ImageStorage
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -58,7 +59,7 @@ private const val TAG = "DynamicWallpaper"
 private const val BRIDGE_NAME = "DWBridge"
 
 /**
- * Renders an MP4 or animated WebP behind the app through a WebGL canvas in a WebView.
+ * Renders a video or animated WebP behind the app through a WebGL canvas in a WebView.
  *
  * Both formats go through the same upload path: the current frame is drawn into a
  * screen-sized 2D scratch canvas, uploaded as a texture, and presented by a full-screen
@@ -81,6 +82,7 @@ fun DynamicWallpaperBackground(
     modifier: Modifier = Modifier,
     blurPercent: Int = 0,
     onError: (String) -> Unit = {},
+    onFirstFrame: () -> Unit = {},
     onFrameSnapshot: ((Bitmap) -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -128,11 +130,12 @@ fun DynamicWallpaperBackground(
     val mutedState = rememberUpdatedState(muted)
     val blurState = rememberUpdatedState(blurPercent.coerceIn(0, 100) / 100f)
     val transformState = rememberUpdatedState(transform.sanitized())
-    val fpsState = rememberUpdatedState(fps)
+    val fpsState = rememberUpdatedState(fps.coerceIn(0, 120))
     val speedState = rememberUpdatedState(speed)
     val onErrorState = rememberUpdatedState(onError)
+    val onFirstFrameState = rememberUpdatedState(onFirstFrame)
     val onFrameSnapshotState = rememberUpdatedState(onFrameSnapshot)
-    val webViewRef = remember { mutableStateOf<WebView?>(null) }
+    val webViewRef = remember(path, kind) { mutableStateOf<WebView?>(null) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val snapshotBusy = remember { AtomicBoolean(false) }
     val snapshotExecutor = remember {
@@ -143,13 +146,14 @@ fun DynamicWallpaperBackground(
     DisposableEffect(snapshotExecutor) {
         onDispose { snapshotExecutor.shutdownNow() }
     }
-    val isVideo = kind == ImageStorage.DynamicWallpaperKind.MP4
+    val isVideo = kind.isVideo
 
-    val bridge = remember {
+    val bridge = remember(path, kind) {
         DynamicWallpaperBridge(
             onReadyCallback = {
                 mainHandler.post {
                     val view = webViewRef.value ?: return@post
+                    onFirstFrameState.value()
                     runCatching {
                         view.evaluateJavascript(
                             dynamicWallpaperStateScript(
@@ -167,7 +171,9 @@ fun DynamicWallpaperBackground(
                 }
             },
             onErrorCallback = { reason ->
-                mainHandler.post { onErrorState.value(reason) }
+                mainHandler.post {
+                    if (webViewRef.value != null) onErrorState.value(reason)
+                }
             },
             onFrameCallback = { dataUrl ->
                 // Decode off the JS bridge thread and keep at most one decode in flight. The
@@ -195,31 +201,37 @@ fun DynamicWallpaperBackground(
         )
     }
 
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            val view = webViewRef.value ?: return@LifecycleEventObserver
-            when (event) {
-                Lifecycle.Event.ON_RESUME -> {
-                    view.onResume()
-                    runCatching {
-                        view.evaluateJavascript("window.DW && window.DW.resume();", null)
-                    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val currentLifecycle = rememberUpdatedState(lifecycle)
+
+    fun syncPlayback(view: WebView) {
+        if (webViewRef.value !== view) return
+        fun resumed() = currentLifecycle.value.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        runCatching {
+            if (resumed()) {
+                view.onResume()
+                view.evaluateJavascript("window.DW && window.DW.resume();", null)
+            } else {
+                // Stop audio before suspending JS. A quick return or replacement
+                // can overtake this asynchronous acknowledgement.
+                view.evaluateJavascript("window.DW && window.DW.pause();") {
+                    if (webViewRef.value === view && !resumed()) view.onPause()
                 }
-                Lifecycle.Event.ON_PAUSE -> {
-                    // Let the page stop its video before the renderer is paused, otherwise
-                    // playback (and audio) can outlive the visible window.
-                    runCatching {
-                        view.evaluateJavascript("window.DW && window.DW.pause();") {
-                            view.onPause()
-                        }
-                    }
-                }
-                else -> Unit
             }
         }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    DisposableEffect(lifecycle, path, kind) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME || event == Lifecycle.Event.ON_PAUSE) {
+                webViewRef.value?.let { syncPlayback(it) }
+            }
+        }
+        lifecycle.addObserver(observer)
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            webViewRef.value?.let { syncPlayback(it) }
+        }
+        onDispose { lifecycle.removeObserver(observer) }
     }
 
     key(path, kind) {
@@ -250,13 +262,16 @@ fun DynamicWallpaperBackground(
                         currentTransform = { transformState.value },
                         currentFps = { fpsState.value },
                         currentSpeed = { speedState.value },
-                        onFailure = { reason -> onErrorState.value(reason) },
+                        onFailure = { reason ->
+                            if (webViewRef.value != null) onErrorState.value(reason)
+                        },
                     )
                 }.getOrElse { error ->
                     // A missing or disabled WebView package must not take the app down; report
                     // the failure so callers fall back to the static poster.
                     Log.w(TAG, "dynamic wallpaper WebView could not be created", error)
                     mainHandler.post {
+                        if (snapshotExecutor.isShutdown) return@post
                         onErrorState.value(
                             "webview-create: ${error.message ?: error.javaClass.simpleName}"
                         )
@@ -442,6 +457,11 @@ private open class DynamicWallpaperWebViewClient(
     ): Boolean = true
 
     override fun onPageFinished(view: WebView, url: String) {
+        // The first host pause may have arrived before the page installed DW.
+        val owner = view.findViewTreeLifecycleOwner()
+        if (owner != null && !owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            view.evaluateJavascript("window.DW && window.DW.pause();", null)
+        }
         runCatching {
             view.evaluateJavascript(
                 dynamicWallpaperStateScript(
