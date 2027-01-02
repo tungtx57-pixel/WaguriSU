@@ -379,6 +379,18 @@ Java_com_sukisu_nova_Natives_setMountHideEnabled(JNIEnv *env, jobject thiz, jboo
 
 extern "C"
 JNIEXPORT jboolean JNICALL
+Java_com_sukisu_nova_Natives_isPkgDataHideEnabled(JNIEnv *env, jobject thiz) {
+    return is_pkgdata_hide_enabled();
+}
+
+extern "C"
+JNIEXPORT jint JNICALL
+Java_com_sukisu_nova_Natives_setPkgDataHideEnabled(JNIEnv *env, jobject thiz, jboolean enabled) {
+    return set_pkgdata_hide_enabled(enabled);
+}
+
+extern "C"
+JNIEXPORT jboolean JNICALL
 Java_com_sukisu_nova_Natives_isAvcSpoofEnabled(JNIEnv *env, jobject thiz) {
     return is_avc_spoof_enabled();
 }

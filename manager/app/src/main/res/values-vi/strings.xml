@@ -326,6 +326,12 @@
     <string name="install_block_modules_warning">Ngăn các mô-đun kernel được liệt kê nạp khi khởi động. Các mô-đun mà những mô-đun khác cần đến trong quá trình khởi động vẫn sẽ được nạp, nhưng việc chặn một mô-đun hệ thống cần có thể làm hỏng các tính năng hoặc bị treo khi khởi động. Chỉ bật cái này nếu bạn biết các mô-đun là an toàn để chặn trên thiết bị của mình. Để khôi phục, flash image boot / init_boot gốc với fastboot.</string>
     <string name="settings_language_system">Theo hệ thống</string>
     <string name="umount_path_restart_notice">Một lần khởi động lại là cần thiết để các thay đổi có hiệu lực. Hệ thống sẽ áp dụng cấu hình mới trong lần khởi động tiếp theo.</string>
+    <string name="pkgdata_hide_title">Ẩn dữ liệu app có quyền root</string>
+    <string name="pkgdata_hide_summary">Chặn app khác mở thư mục dữ liệu của các app được cấp quyền root (/data/data, /data/user, /data/user_de, Android/data)</string>
+    <string name="pkgdata_hide_unsupported">Kernel không hỗ trợ tính năng này</string>
+    <string name="pkgdata_hide_protected_apps">Ứng dụng được bảo vệ (%d)</string>
+    <string name="pkgdata_hide_no_root_apps">Chưa cấp quyền root cho ứng dụng nào</string>
+    <string name="pkgdata_hide_loading">Đang tải danh sách ứng dụng…</string>
     <string name="current_slot">Slot mặc định của hệ thống hiện tại: %1$s</string>
     <string name="theme_adaptive_import_notice">Chủ đề thích ứng được phát hiện: nó bao gồm các hình ảnh/kiểu riêng biệt cho sáng và tối và chuyển đổi với chế độ sáng/tối của hệ thống sau khi áp dụng.</string>
     <string name="theme_adaptive_active">Chủ đề thích ứng đang hoạt động (theo chế độ sáng/tối của hệ thống)</string>

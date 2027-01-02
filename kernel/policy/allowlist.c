@@ -339,6 +339,28 @@ bool ksu_is_uid_granted_root(uid_t uid)
     return __ksu_is_allow_uid(uid);
 }
 
+bool ksu_is_root_granted_package(const char *pkg)
+{
+    struct perm_data *p;
+    int bucket;
+    bool found = false;
+
+    if (!pkg || !pkg[0])
+        return false;
+
+    rcu_read_lock();
+    hash_for_each_rcu (allow_list, bucket, p, list) {
+        if (p->profile.allow_su && p->profile.key[0] &&
+            strncmp(p->profile.key, pkg, KSU_MAX_PACKAGE_NAME) == 0) {
+            found = true;
+            break;
+        }
+    }
+    rcu_read_unlock();
+
+    return found;
+}
+
 bool __ksu_is_allow_uid_for_current(uid_t uid)
 {
     if (unlikely(uid == SHELL_UID) && !ksu_shell_su_allowed_for_current()) {

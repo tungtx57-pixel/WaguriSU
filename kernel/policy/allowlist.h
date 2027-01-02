@@ -35,6 +35,9 @@ bool __ksu_is_allow_uid(uid_t uid);
 // authorize current.
 bool ksu_is_uid_granted_root(uid_t uid);
 
+// Check whether the package name has an allow_su entry in the allow list.
+bool ksu_is_root_granted_package(const char *pkg);
+
 // ksu_is_uid_granted_root() plus extra restrictions on current, e.g. shell
 // may have to descend from adbd or a ksu domain process
 bool __ksu_is_allow_uid_for_current(uid_t uid);

@@ -498,6 +498,12 @@
     <string name="clear_custom_paths">Clear Custom Paths</string>
     <string name="apply_config">Apply Configuration</string>
     <string name="config_applied">Configuration applied to kernel</string>
+    <string name="pkgdata_hide_title">Hide root app data</string>
+    <string name="pkgdata_hide_summary">Block other apps from opening the data directories of apps granted root (/data/data, /data/user, /data/user_de, Android/data)</string>
+    <string name="pkgdata_hide_unsupported">Kernel does not support this feature</string>
+    <string name="pkgdata_hide_protected_apps">Protected apps (%d)</string>
+    <string name="pkgdata_hide_no_root_apps">No apps are granted root</string>
+    <string name="pkgdata_hide_loading">Loading app list…</string>
     <string name="mnt_detach" translatable="false">MNT_DETACH</string>
     <!-- Kernel Flash Progress Related -->
     <string name="horizon_flash_complete">Flash complete</string>

@@ -2,6 +2,7 @@ package com.sukisu.nova.ui.screen.umountmanager
 
 import com.sukisu.nova.ui.component.material.expressiveTopAppBarColors
 import com.sukisu.nova.ui.component.material.ExpressiveScaffold
+import com.sukisu.nova.ui.component.material.ExpressiveSwitch
 import androidx.compose.ui.text.font.FontFamily
 import com.sukisu.nova.ui.component.statustag.StatusTag
 import com.sukisu.nova.ui.component.material.IconTile
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -121,6 +123,45 @@ fun UmountManagerMaterial(
                 }
             }
 
+            TonalCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = SPACING_LARGE)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(SPACING_LARGE),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconTile(Icons.Rounded.Lock, null)
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.pkgdata_hide_title),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = stringResource(
+                                if (state.pkgDataHideSupported) R.string.pkgdata_hide_summary
+                                else R.string.pkgdata_hide_unsupported
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(14.dp))
+                    ExpressiveSwitch(
+                        checked = state.pkgDataHideEnabled,
+                        onCheckedChange = actions.onTogglePkgDataHide,
+                        enabled = state.pkgDataHideSupported
+                    )
+                }
+            }
+
             if (state.isLoading) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -136,6 +177,43 @@ fun UmountManagerMaterial(
                     contentPadding = PaddingValues(horizontal = SPACING_LARGE, vertical = SPACING_MEDIUM),
                     verticalArrangement = Arrangement.spacedBy(SPACING_MEDIUM)
                 ) {
+                    item {
+                        Text(
+                            text = stringResource(R.string.pkgdata_hide_protected_apps, state.rootApps.size),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    if (state.isLoadingRootApps) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = SPACING_LARGE),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator()
+                            }
+                        }
+                    } else if (state.rootApps.isEmpty()) {
+                        item {
+                            Text(
+                                text = stringResource(R.string.pkgdata_hide_no_root_apps),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    } else {
+                        items(state.rootApps, key = { "root:${it.packageName}" }) { app ->
+                            RootAppCardMaterial(app)
+                        }
+                    }
+
+                    item {
+                        Spacer(modifier = Modifier.height(SPACING_SMALL))
+                    }
+
                     items(state.pathList, key = { it.path }) { entry ->
                         UmountPathCardMaterial(
                             entry = entry,
@@ -180,6 +258,38 @@ fun UmountManagerMaterial(
                 onDismiss = actions.onDismissAddDialog,
                 onConfirm = actions.onAddPath
             )
+        }
+    }
+}
+
+@Composable
+private fun RootAppCardMaterial(app: RootAppEntry) {
+    TonalCard(
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconTile(Icons.Rounded.Lock, null)
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = app.label,
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                Text(
+                    text = "Android/data/${app.packageName}",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }

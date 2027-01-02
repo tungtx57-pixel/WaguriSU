@@ -13,6 +13,11 @@ data class UmountPathEntry(
     val flags: Int
 )
 
+data class RootAppEntry(
+    val label: String,
+    val packageName: String
+)
+
 fun parseUmountPaths(output: String): List<UmountPathEntry> {
     val lines = output.lines().filter { it.isNotBlank() }
     if (lines.size < 2) return emptyList()

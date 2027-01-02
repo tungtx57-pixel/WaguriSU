@@ -131,6 +131,14 @@ object Natives {
     external fun setMountHideEnabled(enabled: Boolean): Int
 
     /**
+     * Hide data directories of apps granted root from other apps.
+     *  0: success
+     *  negative : error
+     */
+    external fun isPkgDataHideEnabled(): Boolean
+    external fun setPkgDataHideEnabled(enabled: Boolean): Int
+
+    /**
      * Get the user name for the uid.
      */
     external fun getUserName(uid: Int): String?

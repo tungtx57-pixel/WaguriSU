@@ -16,11 +16,12 @@ pub enum FeatureId {
     ShellSuAdbOnly = 6,
     // Fork-local features start at 16; see uapi/feature.h.
     MountHide = 16,
+    PkgDataHide = 17,
     AvcSpoof = 10003,
 }
 
 impl FeatureId {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::SuCompat,
         Self::KernelUmount,
         Self::Sulog,
@@ -28,6 +29,7 @@ impl FeatureId {
         Self::SelinuxHide,
         Self::ShellSuAdbOnly,
         Self::MountHide,
+        Self::PkgDataHide,
         Self::AvcSpoof,
     ];
 
@@ -40,6 +42,7 @@ impl FeatureId {
             4 => Some(Self::SelinuxHide),
             6 => Some(Self::ShellSuAdbOnly),
             16 => Some(Self::MountHide),
+            17 => Some(Self::PkgDataHide),
             10003 => Some(Self::AvcSpoof),
             _ => None,
         }
@@ -54,6 +57,7 @@ impl FeatureId {
             Self::SelinuxHide => "selinux_hide",
             Self::ShellSuAdbOnly => "shell_su_adb_only",
             Self::MountHide => "mount_hide",
+            Self::PkgDataHide => "pkgdata_hide",
             Self::AvcSpoof => "avc_spoof",
         }
     }
@@ -79,6 +83,9 @@ impl FeatureId {
             Self::MountHide => {
                 "Mount Hide - filter module mounts from /proc mount views of isolated and app processes"
             }
+            Self::PkgDataHide => {
+                "Package Data Hide - block non-root apps from opening data directories of apps granted root"
+            }
             Self::AvcSpoof => "AVC Spoof - fix SELinux context leaks in AVC denial logs",
         }
     }
@@ -93,6 +100,7 @@ pub fn parse_feature_id(name: &str) -> Result<FeatureId> {
         "selinux_hide" | "4" => Ok(FeatureId::SelinuxHide),
         "shell_su_adb_only" | "6" => Ok(FeatureId::ShellSuAdbOnly),
         "mount_hide" | "16" => Ok(FeatureId::MountHide),
+        "pkgdata_hide" | "17" => Ok(FeatureId::PkgDataHide),
         "avc_spoof" | "10003" => Ok(FeatureId::AvcSpoof),
         _ => bail!("Unknown feature: {name}"),
     }

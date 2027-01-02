@@ -11,7 +11,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import android.system.OsConstants
+import com.sukisu.nova.Natives
 import com.sukisu.nova.R
+import com.sukisu.nova.data.repository.SuperUserRepositoryImpl
 import com.sukisu.nova.ui.LocalUiMode
 import com.sukisu.nova.ui.UiMode
 import com.sukisu.nova.ui.component.dialog.ConfirmResult
@@ -20,6 +23,8 @@ import com.sukisu.nova.ui.navigation3.LocalNavigator
 import com.sukisu.nova.ui.util.addUmountPath
 import com.sukisu.nova.ui.util.applyUmountConfigToKernel
 import com.sukisu.nova.ui.util.clearCustomUmountPaths
+import com.sukisu.nova.ui.util.execKsud
+import com.sukisu.nova.ui.util.getFeatureStatus
 import com.sukisu.nova.ui.util.listUmountPaths
 import com.sukisu.nova.ui.util.removeUmountPath
 import com.sukisu.nova.ui.util.saveUmountConfig
@@ -38,6 +43,10 @@ fun UmountManagerScreen() {
     var pathList by remember { mutableStateOf<List<UmountPathEntry>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
+    var pkgDataHideSupported by remember { mutableStateOf(false) }
+    var pkgDataHideEnabled by remember { mutableStateOf(false) }
+    var rootApps by remember { mutableStateOf<List<RootAppEntry>>(emptyList()) }
+    var isLoadingRootApps by remember { mutableStateOf(false) }
 
     val confirmActionText = stringResource(R.string.confirm_action)
     val umountPathRemovedText = stringResource(R.string.umount_path_removed)
@@ -47,25 +56,50 @@ fun UmountManagerScreen() {
     val configAppliedText = stringResource(R.string.config_applied)
     val umountPathAddedText = stringResource(R.string.umount_path_added)
     val confirmDelete = stringResource(R.string.confirm_delete)
+    val pkgDataHideRebootText = stringResource(R.string.settings_mount_hide_reboot_required)
+    val pkgDataHideFailedFmt = stringResource(R.string.settings_mount_hide_failed)
 
     fun loadPaths() {
         scope.launch(Dispatchers.IO) {
             isLoading = true
             val result = listUmountPaths()
             val entries = parseUmountPaths(result)
+            val status = getFeatureStatus("pkgdata_hide")
+            val pkgEnabled = Natives.isPkgDataHideEnabled()
             withContext(Dispatchers.Main) {
                 pathList = entries
+                pkgDataHideSupported = status == "supported"
+                pkgDataHideEnabled = pkgEnabled
                 isLoading = false
+            }
+        }
+    }
+
+    fun loadRootApps() {
+        scope.launch(Dispatchers.IO) {
+            isLoadingRootApps = true
+            val apps = SuperUserRepositoryImpl().getAppList().getOrNull()?.suApps.orEmpty()
+                .filter { it.allowSu && !it.isWebViewZygote }
+                .map { RootAppEntry(it.label.ifBlank { it.packageName }, it.packageName) }
+                .distinctBy { it.packageName }
+                .sortedBy { it.label.lowercase() }
+            withContext(Dispatchers.Main) {
+                rootApps = apps
+                isLoadingRootApps = false
             }
         }
     }
 
     LaunchedEffect(Unit) {
         loadPaths()
+        loadRootApps()
     }
 
     val actions = UmountManagerActions(
-        onRefresh = { loadPaths() },
+        onRefresh = {
+            loadPaths()
+            loadRootApps()
+        },
         onAddClick = { showAddDialog = true },
         onAddPath = { path, flags ->
             showAddDialog = false
@@ -138,13 +172,39 @@ fun UmountManagerScreen() {
                 }
             }
         },
+        onTogglePkgDataHide = { enabled ->
+            scope.launch(Dispatchers.IO) {
+                val result = Natives.setPkgDataHideEnabled(enabled)
+                if (result == 0) {
+                    execKsud("feature save", true)
+                }
+                withContext(Dispatchers.Main) {
+                    if (result == 0) {
+                        pkgDataHideEnabled = enabled
+                    } else if (result == -OsConstants.EAGAIN) {
+                        pkgDataHideEnabled = enabled
+                        Toast.makeText(context, pkgDataHideRebootText, Toast.LENGTH_LONG).show()
+                    } else {
+                        Toast.makeText(
+                            context,
+                            pkgDataHideFailedFmt.format(result),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            }
+        },
         onBack = { navigator.pop() }
     )
 
     val state = UmountManagerUiState(
         pathList = pathList,
         isLoading = isLoading,
-        showAddDialog = showAddDialog
+        showAddDialog = showAddDialog,
+        pkgDataHideSupported = pkgDataHideSupported,
+        pkgDataHideEnabled = pkgDataHideEnabled,
+        rootApps = rootApps,
+        isLoadingRootApps = isLoadingRootApps
     )
 
     when (LocalUiMode.current) {
