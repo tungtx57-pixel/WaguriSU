@@ -60,6 +60,12 @@ enum Commands {
     #[command(hide = true)]
     Sulogd,
 
+    /// Keep SELinux enforcing: undo any later `setenforce 0`
+    SelinuxGuard {
+        #[command(subcommand)]
+        command: SelinuxGuardCommand,
+    },
+
     /// Trigger `boot-complete` event
     BootCompleted,
 
@@ -346,6 +352,20 @@ enum Debug {
 
     /// Print default package name
     Package,
+}
+
+/// SELinux enforce guard subcommands
+#[derive(clap::Subcommand, Debug)]
+enum SelinuxGuardCommand {
+    /// Turn the guard on and start the watchdog daemon
+    Enable,
+    /// Turn the guard off; the daemon exits on its own and the mode is left alone
+    Disable,
+    /// Print the guard state, the kernel mode and the daemon state
+    Status,
+    /// Run the watchdog in the foreground. Not for user.
+    #[command(hide = true)]
+    Daemon,
 }
 
 #[derive(clap::Subcommand, Debug)]
@@ -1406,6 +1426,15 @@ pub fn run() -> Result<()> {
             Ok(())
         }
         Commands::Sulogd => sulog::run_sulogd(),
+        Commands::SelinuxGuard { command } => match command {
+            SelinuxGuardCommand::Enable => crate::selinux_guard::enable(),
+            SelinuxGuardCommand::Disable => crate::selinux_guard::disable(),
+            SelinuxGuardCommand::Status => {
+                crate::selinux_guard::status();
+                Ok(())
+            }
+            SelinuxGuardCommand::Daemon => crate::selinux_guard::run_daemon(),
+        },
         Commands::TemporaryRoot { command } => match command {
             TemporaryRoot::Set {
                 uid,

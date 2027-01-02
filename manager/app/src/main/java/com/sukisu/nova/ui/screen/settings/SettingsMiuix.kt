@@ -472,6 +472,25 @@ fun SettingPagerMiuix(
                                 onCheckedChange = actions.onSetSelinuxHideEnabled
                             )
 
+                            SwitchPreference(
+                                title = stringResource(id = R.string.settings_selinux_guard),
+                                summary = when (uiState.selinuxGuardStatus) {
+                                    "unsupported" -> stringResource(id = R.string.settings_selinux_guard_unsupported)
+                                    else -> stringResource(id = R.string.settings_selinux_guard_summary)
+                                },
+                                startAction = {
+                                    Icon(
+                                        Icons.Rounded.Policy,
+                                        modifier = Modifier.padding(end = 6.dp),
+                                        contentDescription = stringResource(id = R.string.settings_selinux_guard),
+                                        tint = colorScheme.onBackground
+                                    )
+                                },
+                                enabled = uiState.selinuxGuardStatus == "supported",
+                                checked = uiState.isSelinuxGuardEnabled,
+                                onCheckedChange = actions.onSetSelinuxGuardEnabled
+                            )
+
                             val avcSummary = when (uiState.avcSpoofStatus) {
                                 "unsupported" -> stringResource(R.string.feature_status_unsupported_summary)
                                 "managed" -> stringResource(R.string.feature_status_managed_summary)

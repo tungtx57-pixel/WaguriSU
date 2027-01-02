@@ -211,6 +211,8 @@ class SettingsViewModel(
             val isKernelUmountEnabled = repo.isKernelUmountEnabled()
             val selinuxHideStatus = repo.getSelinuxHideStatus()
             val isSelinuxHideEnabled = repo.isSelinuxHideEnabled()
+            val selinuxGuardStatus = repo.getSelinuxGuardStatus()
+            val isSelinuxGuardEnabled = repo.isSelinuxGuardEnabled()
             val avcSpoofStatus = repo.getAvcSpoofStatus()
             val isAvcSpoofEnabled = repo.isAvcSpoofEnabled()
             val mountHideStatus = repo.getMountHideStatus()
@@ -331,6 +333,8 @@ homePillScale = HomeStatusStyle.coercePillScale(repo.homePillScale),
                     isKernelUmountEnabled = isKernelUmountEnabled,
                     selinuxHideStatus = selinuxHideStatus,
                     isSelinuxHideEnabled = isSelinuxHideEnabled,
+                    selinuxGuardStatus = selinuxGuardStatus,
+                    isSelinuxGuardEnabled = isSelinuxGuardEnabled,
                     avcSpoofStatus = avcSpoofStatus,
                     isAvcSpoofEnabled = isAvcSpoofEnabled,
                     mountHideStatus = mountHideStatus,
@@ -3612,6 +3616,18 @@ homePillScale = repo.homePillScale,
                         Toast.makeText(ksuApp, ksuApp.getString(R.string.settings_selinux_hide_failed, status),
                             Toast.LENGTH_LONG).show()
                     }
+                }
+            }
+        }
+    }
+
+    fun setSelinuxGuardEnabled(enabled: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val ok = repo.setSelinuxGuardEnabled(enabled)
+            _uiState.update { it.copy(isSelinuxGuardEnabled = enabled) }
+            if (!ok) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(ksuApp, R.string.settings_selinux_guard_failed, Toast.LENGTH_LONG).show()
                 }
             }
         }

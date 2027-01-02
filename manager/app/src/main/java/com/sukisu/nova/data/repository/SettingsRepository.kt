@@ -178,6 +178,11 @@ interface SettingsRepository {
     fun isSelinuxHideEnabled(): Boolean
     fun setSelinuxHideEnabled(enabled: Boolean): Int
 
+    /** Enforce guard: a ksud daemon that undoes any later `setenforce 0`. */
+    suspend fun getSelinuxGuardStatus(): String
+    suspend fun isSelinuxGuardEnabled(): Boolean
+    suspend fun setSelinuxGuardEnabled(enabled: Boolean): Boolean
+
     suspend fun getAvcSpoofStatus(): String
     fun isAvcSpoofEnabled(): Boolean
     fun setAvcSpoofEnabled(enabled: Boolean): Boolean

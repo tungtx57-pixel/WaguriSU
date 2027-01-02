@@ -16,6 +16,9 @@ mod android {
     pub const LIBRARY_DIR: &str = concatcp!(WORKING_DIR, "lib/");
     pub const LOG_DIR: &str = concatcp!(WORKING_DIR, "log/");
     pub const SULOGD_LOCK_PATH: &str = concatcp!(WORKING_DIR, "sulogd.lock");
+    // SELinux enforce guard: the user's choice marker and the daemon's lock.
+    pub const SELINUX_GUARD_CONFIG: &str = concatcp!(WORKING_DIR, ".selinux_guard");
+    pub const SELINUX_GUARD_LOCK_PATH: &str = concatcp!(WORKING_DIR, "selinux_guard.lock");
 
     pub const PROFILE_DIR: &str = concatcp!(WORKING_DIR, "profile/");
     pub const PROFILE_SELINUX_DIR: &str = concatcp!(PROFILE_DIR, "selinux/");

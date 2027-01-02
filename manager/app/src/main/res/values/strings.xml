@@ -276,6 +276,10 @@
     <string name="settings_selinux_hide_summary">Prevent applications from detecting SELinux modifications</string>
     <string name="settings_selinux_hide_reboot_required">Reboot to take effect</string>
     <string name="settings_selinux_hide_failed">Error: %d</string>
+    <string name="settings_selinux_guard">Enforce SELinux</string>
+    <string name="settings_selinux_guard_summary">Keep the kernel enforcing: any tool that switches SELinux to permissive is switched back within a second and logged</string>
+    <string name="settings_selinux_guard_unsupported">The installed ksud does not support this. Reinstall WaguriSU to enable it</string>
+    <string name="settings_selinux_guard_failed">Could not change the SELinux guard</string>
     <string name="settings_mount_hide">Hide suspicious mounts</string>
     <string name="settings_mount_hide_summary">Filter WaguriSU and module mount records from the /proc mount views of isolated and app processes</string>
     <string name="settings_mount_hide_reboot_required">Reboot to take effect</string>

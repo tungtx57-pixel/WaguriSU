@@ -157,6 +157,10 @@
     <string name="settings_selinux_hide_summary">Ngăn các ứng dụng khỏi phát hiện các sửa đổi SELinux</string>
     <string name="settings_selinux_hide_reboot_required">Khởi động lại để có hiệu lực</string>
     <string name="settings_selinux_hide_failed">Lỗi: %d</string>
+    <string name="settings_selinux_guard">Giữ SELinux enforcing</string>
+    <string name="settings_selinux_guard_summary">Chặn việc tự chuyển SELinux sang permissive: công cụ nào đổi sang permissive sẽ bị đưa về enforcing trong vòng một giây và được ghi log</string>
+    <string name="settings_selinux_guard_unsupported">ksud đang cài không hỗ trợ mục này. Cài lại WaguriSU để bật</string>
+    <string name="settings_selinux_guard_failed">Không đổi được chế độ bảo vệ SELinux</string>
     <string name="processing">Đang xử lý…</string>
     <string name="refresh_pulling">Kéo xuống để làm mới</string>
     <string name="refresh_release">Thả để làm mới</string>
