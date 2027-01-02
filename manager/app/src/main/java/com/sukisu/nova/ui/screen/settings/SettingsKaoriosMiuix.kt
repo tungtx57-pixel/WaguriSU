@@ -529,6 +529,24 @@ fun SettingPagerKaoriosMiuix(
                                     onCheckedChange = actions.onSetSelinuxHideEnabled,
                                 )
                                 SwitchPreference(
+                                    title = stringResource(id = R.string.settings_selinux_guard),
+                                    summary = when (uiState.selinuxGuardStatus) {
+                                        "unsupported" -> stringResource(id = R.string.settings_selinux_guard_unsupported)
+                                        else -> stringResource(id = R.string.settings_selinux_guard_summary)
+                                    },
+                                    startAction = {
+                                        Icon(
+                                            Icons.Rounded.Policy,
+                                            modifier = Modifier.padding(end = 6.dp),
+                                            contentDescription = stringResource(id = R.string.settings_selinux_guard),
+                                            tint = accent,
+                                        )
+                                    },
+                                    enabled = uiState.selinuxGuardStatus == "supported",
+                                    checked = uiState.isSelinuxGuardEnabled,
+                                    onCheckedChange = actions.onSetSelinuxGuardEnabled,
+                                )
+                                SwitchPreference(
                                     title = customText(CustomTextKey.SETTING_AVC_SPOOF),
                                     summary = featureSummary(uiState.avcSpoofStatus, R.string.settings_avc_spoof_summary),
                                     startAction = {

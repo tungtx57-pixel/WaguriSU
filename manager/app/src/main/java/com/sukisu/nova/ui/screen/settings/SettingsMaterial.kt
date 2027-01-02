@@ -396,6 +396,19 @@ fun SettingPagerMaterial(
                             )
                         },
                         {
+                            SegmentedSwitchItem(
+                                icon = Icons.Filled.Policy,
+                                title = stringResource(id = R.string.settings_selinux_guard),
+                                summary = when (uiState.selinuxGuardStatus) {
+                                    "unsupported" -> stringResource(id = R.string.settings_selinux_guard_unsupported)
+                                    else -> stringResource(id = R.string.settings_selinux_guard_summary)
+                                },
+                                enabled = uiState.selinuxGuardStatus == "supported",
+                                checked = uiState.isSelinuxGuardEnabled,
+                                onCheckedChange = actions.onSetSelinuxGuardEnabled
+                            )
+                        },
+                        {
                             val summary = when (uiState.avcSpoofStatus) {
                                 "unsupported" -> stringResource(R.string.feature_status_unsupported_summary)
                                 "managed" -> stringResource(R.string.feature_status_managed_summary)

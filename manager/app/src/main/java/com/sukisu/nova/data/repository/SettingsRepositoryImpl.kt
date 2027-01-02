@@ -23,11 +23,16 @@ import com.sukisu.nova.ui.util.HomeCardSticker
 import com.sukisu.nova.ui.util.HomeStatusStyle
 import com.sukisu.nova.ui.util.BuiltinAppIcons
 import com.sukisu.nova.ui.util.execKsud
+import com.sukisu.nova.ui.util.getKsuDaemonPath
+import com.sukisu.nova.ui.util.getRootShell
+import com.sukisu.nova.ui.util.withNewRootShell
 import com.sukisu.nova.ui.util.getFeaturePersistValue
 import com.sukisu.nova.ui.util.getFeatureValue
 import com.sukisu.nova.ui.util.getFeatureStatus
 import com.sukisu.nova.ui.util.LocaleHelper
 import java.security.SecureRandom
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
 private const val SETTINGS_PREFS = "settings"
@@ -710,6 +715,31 @@ class SettingsRepositoryImpl : SettingsRepository {
     override fun isSelinuxHideEnabled(): Boolean = Natives.isSelinuxHideEnabled()
 
     override fun setSelinuxHideEnabled(enabled: Boolean): Int = Natives.setSelinuxHideEnabled(enabled)
+
+    // The enforce guard lives entirely in ksud: a marker file plus a watchdog
+    // daemon. The manager only asks the daemon for its state and flips it.
+    private suspend fun readSelinuxGuardStatus(): List<String> = withContext(Dispatchers.IO) {
+        val output = ArrayList<String>()
+        val result = getRootShell().newJob()
+            .add("${getKsuDaemonPath()} selinux-guard status")
+            .to(output, ArrayList<String>()).exec()
+        if (result.isSuccess) result.out else emptyList()
+    }
+
+    override suspend fun getSelinuxGuardStatus(): String =
+        if (readSelinuxGuardStatus().isNotEmpty()) "supported" else "unsupported"
+
+    override suspend fun isSelinuxGuardEnabled(): Boolean =
+        readSelinuxGuardStatus().firstOrNull { it.startsWith("enabled:") }
+            ?.substringAfter("enabled:")?.trim() == "1"
+
+    override suspend fun setSelinuxGuardEnabled(enabled: Boolean): Boolean = withContext(Dispatchers.IO) {
+        val verb = if (enabled) "enable" else "disable"
+        withNewRootShell {
+            ShellUtils.fastCmdResult(this, "${getKsuDaemonPath()} selinux-guard $verb")
+        }
+    }
+
 
     override suspend fun getAvcSpoofStatus(): String = getFeatureStatus("avc_spoof")
     override fun isAvcSpoofEnabled(): Boolean = Natives.isAvcSpoofEnabled()

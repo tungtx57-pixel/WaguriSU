@@ -76,6 +76,11 @@ pub fn on_post_fs_data() -> Result<()> {
         error!("start temporary root watcher failed: {e:#}");
     }
 
+    // The enforce guard is independent of modules, Magisk presence and safe mode:
+    // a leftover permissive kernel is a security regression no matter what else
+    // this boot is doing, so it comes up with the earliest userland stage.
+    crate::selinux_guard::ensure_daemon_running();
+
     utils::umask(0);
 
     // Clear all temporary module configs early
